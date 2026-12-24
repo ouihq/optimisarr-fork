@@ -44,6 +44,15 @@ each other out. The cookie is marked Secure when the request reaches Optimisarr 
 HTTPS, so forward the original scheme. Because it is `SameSite=Strict`, signing in
 inside an iframe on another site does not work.
 
+### Origin check
+
+A change made with the session cookie, and any hub connection, must come from
+Optimisarr's own page. Over HTTPS the browser says so itself. Over plain HTTP,
+Optimisarr compares the page's address, **including the port**, with the `Host`
+header, or with `X-Forwarded-Host` and `X-Forwarded-Port`. If changes fail with
+`403`, check that the proxy passes one of these: in nginx use
+`proxy_set_header Host $http_host;`, because `$host` drops the port.
+
 ## Caddy
 
 Caddy proxies WebSockets automatically — no extra configuration needed.
@@ -73,7 +82,7 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
 
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;

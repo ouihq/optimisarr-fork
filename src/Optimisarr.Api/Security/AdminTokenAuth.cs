@@ -61,6 +61,52 @@ public static class AdminTokenAuth
     public static string? SuppliedToken(HttpRequest request) =>
         TokenFromAuthorizationHeader(request) ?? TokenFromHubQueryString(request);
 
+    /// <summary>
+    /// Whether a cookie-authenticated request may act. A browser names the page that sent it; other
+    /// sites on the same host count as same-site, so SameSite cookies alone do not stop them.
+    /// </summary>
+    public static bool IsAllowedOrigin(HttpRequest request)
+    {
+        var method = request.Method;
+        if ((HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method))
+            && !request.Path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Set by the browser itself and unaffected by proxies, but only sent over HTTPS or localhost.
+        var fetchSite = request.Headers["Sec-Fetch-Site"].ToString();
+        if (fetchSite.Length > 0)
+        {
+            return fetchSite is "same-origin" or "none";
+        }
+
+        var origin = request.Headers.Origin.ToString();
+        if (origin.Length == 0)
+        {
+            return true;
+        }
+
+        // A cross-site page cannot set X-Forwarded-Host without a preflight, which is never granted.
+        var forwardedHost = First("X-Forwarded-Host");
+        if (forwardedHost.Length > 0 && new HostString(forwardedHost).Port is null
+            && int.TryParse(First("X-Forwarded-Port"), out var forwardedPort))
+        {
+            forwardedHost = $"{forwardedHost}:{forwardedPort}";
+        }
+
+        return Uri.TryCreate(origin, UriKind.Absolute, out var page)
+            && (Matches(page, request.Host.Value) || Matches(page, forwardedHost));
+
+        string First(string header) => request.Headers[header].ToString().Split(',', 2)[0].Trim();
+
+        static bool Matches(Uri page, string? host) =>
+            !string.IsNullOrEmpty(host)
+            && Uri.TryCreate($"{page.Scheme}://{host}", UriKind.Absolute, out var server)
+            && server.Port == page.Port
+            && server.Host.Equals(page.Host, StringComparison.OrdinalIgnoreCase);
+    }
+
     public static void SetSessionCookie(HttpResponse response, AdminSessions sessions, string sessionId, bool secure)
     {
         var options = CookieOptions(secure);

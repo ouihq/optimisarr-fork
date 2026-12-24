@@ -36,6 +36,7 @@ Common status codes:
 | `204` | Delete-style request succeeded with no response body. |
 | `400` | Request body or query value was invalid. |
 | `401` | `OPTIMISARR_ADMIN_TOKEN` is set and the request did not include the correct token or a live session. |
+| `403` | A cookie-authenticated change came from another web page. |
 | `404` | Requested library, media file, job, preview, exclusion, or replacement was not found. |
 | `409` | The requested action is not allowed in the current state. |
 | `503` | Readiness failed; check the response detail before starting work. |
@@ -74,6 +75,12 @@ bearer token, returns a random HttpOnly, same-site session cookie (named per ins
 days, and `DELETE /api/auth/session` revokes it. The server keeps sessions in
 `admin-sessions.json` in the config directory, so they survive a restart; changing
 `OPTIMISARR_ADMIN_TOKEN` ends all of them. Bearer requests are not given a cookie.
+
+A `POST`, `PUT` or `DELETE` (and any hub request) that relies on the cookie must
+come from Optimisarr's own page: the browser's `Sec-Fetch-Site`, or failing that
+`Origin`, must match the request's `Host` or `X-Forwarded-Host` (with `X-Forwarded-Port`) including the port, otherwise it gets
+`403`. A reverse proxy used over plain HTTP should pass one of those through.
+Requests carrying the token themselves are not checked.
 
 ## Common Recipes
 

@@ -340,6 +340,12 @@ app.Use(async (context, next) =>
         return;
     }
 
+    if (suppliedToken is null && !AdminTokenAuth.IsAllowedOrigin(context.Request))
+    {
+        await Refuse(StatusCodes.Status403Forbidden, "auth.origin", "This request came from another web page and was refused. Behind a reverse proxy, check that it passes the Host header including the port.");
+        return;
+    }
+
     await next();
 });
 

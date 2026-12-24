@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- With `OPTIMISARR_ADMIN_TOKEN` set, changes made with the session cookie, and hub connections, are refused unless they come from Optimisarr's own page. Token-header clients, webhooks and workers are unaffected. A reverse proxy used over plain HTTP must pass the `Host` header including its port (nginx: `$http_host`), or `X-Forwarded-Host` with `X-Forwarded-Port`. No migration.
+
 - With `OPTIMISARR_ADMIN_TOKEN` set, the browser now signs in to a random server-side session (30 days, revoked by the new **Sign out** button or by changing the token) and no longer stores the token; a token stored by an earlier version is used once to sign in and then removed. API clients that sent a bearer token and then reused the returned cookie must now call `POST /api/auth/session`. The cookie stays `SameSite=Strict`, so signing in inside an iframe on another site (such as a home dashboard) no longer works. No migration.
 
 - **Behaviour change: configuration exports now leave out secrets by default.** Tokens, API keys and Discord targets are no longer in the file, so existing automated backups that call `GET /api/settings/export` now produce a backup that cannot restore them. To keep them, call `GET /api/settings/export?includeSecrets=true`, or tick **Include tokens and API keys** in **Settings**. An import now names the enabled connections left without their token or key. No migration.
