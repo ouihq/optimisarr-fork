@@ -1108,6 +1108,35 @@ public sealed class WorkerLeaseEndpointTests : IAsyncLifetime
         Assert.DoesNotContain("-hwaccel", arguments);
     }
 
+    [Fact]
+    public async Task A_worker_encodes_without_the_saved_subtitles_and_the_server_keeps_the_record_of_what_to_save()
+    {
+        await EnableRemoteWorkers();
+        var worker = await PairWorker("Subtitles", 1, ["libx265"], []);
+        var jobId = await QueueAJob(fileName: "text-subs film.mkv");
+        using (var setup = _api.Services.CreateScope())
+        {
+            var setupDb = setup.ServiceProvider.GetRequiredService<OptimisarrDbContext>();
+            var library = await setupDb.Libraries.SingleAsync(l => setupDb.Jobs.Any(j => j.Id == jobId && j.LibraryId == l.Id));
+            library.SaveSubtitleFiles = true;
+            library.RemoveSavedSubtitles = true;
+            await setupDb.SaveChangesAsync();
+        }
+
+        using var claim = await worker.PostAsJsonAsync("/api/workers/claim", new { });
+
+        Assert.Equal(HttpStatusCode.OK, claim.StatusCode);
+        var arguments = (await claim.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("arguments")
+            .EnumerateArray().Select(a => a.GetString()!).ToList();
+        Assert.Contains("-0:s:0", arguments);
+        Assert.DoesNotContain("-0:s:1", arguments);
+        Assert.DoesNotContain(arguments, argument => argument.EndsWith(".srt", StringComparison.Ordinal));
+        using var scope = _api.Services.CreateScope();
+        var lease = await scope.ServiceProvider.GetRequiredService<OptimisarrDbContext>().JobLeases.AsNoTracking().SingleAsync(l => l.JobId == jobId);
+        var file = JsonDocument.Parse(lease.VerificationWorkJson!).RootElement.GetProperty("spec").GetProperty("subtitleFiles").EnumerateArray().Single();
+        Assert.Equal(".en", file.GetProperty("suffix").GetString());
+    }
+
     private async Task SetKeyframeInterval(int jobId, int seconds)
     {
         using var scope = _api.Services.CreateScope();

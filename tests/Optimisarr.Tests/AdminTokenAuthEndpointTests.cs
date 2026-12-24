@@ -1542,6 +1542,9 @@ public sealed class AdminTokenAuthEndpointTests
                           "tags": { "DURATION": "00:05:00.000000000" }
                         },
                         { "codec_type": "audio", "codec_name": "aac" }
+                        {{(Path.GetFileName(path).Contains("text-subs", StringComparison.Ordinal)
+                            ? """, {"codec_type":"subtitle","codec_name":"subrip","tags":{"language":"eng"}}, {"codec_type":"subtitle","codec_name":"hdmv_pgs_subtitle","tags":{"language":"eng"}}"""
+                            : "")}}
                       ],
                       "format": {
                         "format_name": "matroska,webm",

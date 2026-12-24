@@ -401,6 +401,7 @@ public sealed class LibraryInventoryServiceTests : IDisposable
 
             Assert.Equal("4500000000, ?", probed!.AudioTrackBytes);
             Assert.Equal("52000", probed.SubtitleTrackBytes);
+            Assert.Equal("subrip", probed.SubtitleCodecs);
         }
 
         var fullPath = Path.Combine(_root, "Film.mkv");
@@ -413,6 +414,7 @@ public sealed class LibraryInventoryServiceTests : IDisposable
             var media = await db.MediaFiles.SingleAsync();
             Assert.Null(media.AudioTrackBytes);
             Assert.Null(media.SubtitleTrackBytes);
+            Assert.Null(media.SubtitleCodecs);
         }
     }
 

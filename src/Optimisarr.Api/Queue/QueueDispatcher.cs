@@ -48,6 +48,7 @@ public sealed partial class QueueDispatcher(
     FileOperationClaims claims,
     PerceptualResourceAdmission perceptualResources,
     JobLogStore jobLogs,
+    SubtitleFileWriter subtitleFiles,
     ILogger<QueueDispatcher> logger) : BackgroundService
 {
     private readonly LocalCapacityBackoff _nativeCapacityHolds = new(TimeProvider.System);
@@ -1986,7 +1987,7 @@ public sealed partial class QueueDispatcher(
         var sourceAudioLanguages = TrackLanguages.ParseTrackLanguages(media.AudioLanguages);
         var needsLanguageProbe = isVideoJob && rules.KeepAudioLanguages.Count > 0;
         var sourceSubtitleLanguages = TrackLanguages.ParseTrackLanguages(media.SubtitleLanguages);
-        var needsSubtitleLanguageProbe = isVideoJob && rules.KeepSubtitleLanguages.Count > 0;
+        var needsSubtitleLanguageProbe = isVideoJob && (rules.KeepSubtitleLanguages.Count > 0 || rules.SaveSubtitleFiles);
         var sourceHasImageSubtitles = false;
         MediaProbeResult? freshSourceProbe = null;
         if (needsSubtitleProbe || needsLanguageProbe || needsSubtitleLanguageProbe || needsAudioCopyProbe)
@@ -2222,7 +2223,8 @@ public sealed partial class QueueDispatcher(
             adaptiveImageQuality: !isDisposable && library?.AdaptiveImageQuality == true,
             sourceAudioChannelLayout: sourceAudioChannelLayout,
             audioTrimOnly: audioTrimOnly,
-            sourceMp4TagsCopyable: mp4TagRefusal is null);
+            sourceMp4TagsCopyable: mp4TagRefusal is null,
+            sourceSubtitleRoles: freshSourceProbe?.Success == true ? freshSourceProbe.SubtitleRoles : null);
         if (spec.VideoCodec is not null && rules.KeyframeIntervalSeconds is { } keyframeSeconds && spec.KeyframeIntervalFrames is null)
         {
             logger.LogInformation(
@@ -3880,6 +3882,7 @@ public sealed partial class QueueDispatcher(
         job.VerifiedSourceSha256 = null;
         job.VerifiedOutputSha256 = null;
         job.VerificationReportJson = null;
+        job.SubtitleFilePlanJson = null;
         job.VerifiedAt = null;
         job.AcceptedBelowTargetAt = null;
         // Measured again for each attempt: the file at the path may not be the one measured before.
@@ -4087,6 +4090,8 @@ public sealed partial class QueueDispatcher(
         await WithJobAsync(jobId, job =>
         {
             RecordVerdict(job, outcome, reportJson, verifiedSource, verifiedOutput, DateTimeOffset.UtcNow);
+            job.SubtitleFilePlanJson = work.IsDisposable ? null : SubtitleFilePlanOf(work.Spec) is { } owed
+                ? JsonSerializer.Serialize(owed) : null;
             job.CalibrationReferenceStartSeconds = work.IsCalibration
                 ? work.WorkerSample?.PresentationOffset ?? outcome.ReferenceStartSeconds
                 : null;
@@ -4172,9 +4177,13 @@ public sealed partial class QueueDispatcher(
             return VerificationDisposition.Finished;
         }
 
-        await FinishSuccessfulJobAsync(jobId, outputPath, work, settings.DryRunMode);
+        await FinishSuccessfulJobAsync(jobId, outputPath, work, settings.DryRunMode, cancellationToken);
         return VerificationDisposition.Finished;
     }
+
+    // The spec is frozen with a worker's assignment, so a delivered candidate owes the files its encode planned.
+    private static SubtitleFilePlan? SubtitleFilePlanOf(TranscodeSpec spec) =>
+        spec.SubtitleFiles is { Count: > 0 } files ? new SubtitleFilePlan(files, FfmpegCommandBuilder.AppliedInputOffset(spec)) : null;
 
     // Internal so a test can prove a failed verdict keeps the file identity Accept anyway depends on.
     internal static void RecordVerdict(
@@ -4296,7 +4305,8 @@ public sealed partial class QueueDispatcher(
     // On success the original is never touched. If the library collects outputs in a
     // target folder, move our work output there and mark the job Completed; otherwise
     // leave it in the work directory as ReadyToReplace (safe replacement is a later phase).
-    private async Task FinishSuccessfulJobAsync(int jobId, string outputPath, JobWork work, bool dryRunMode)
+    private async Task FinishSuccessfulJobAsync(
+        int jobId, string outputPath, JobWork work, bool dryRunMode, CancellationToken cancellationToken)
     {
         var requiresReview = work.SuperResolution is not null;
         if (!requiresReview && (work.MoveOnComplete || work.AutoReplace))
@@ -4313,7 +4323,8 @@ public sealed partial class QueueDispatcher(
             // Resolve against this file's own work root so the per-media-file id segment is not
             // mirrored into the target folder — the destination keeps the library's structure.
             var mediaWorkRoot = WorkOutputRoot.ForMediaFile(_workRoot, work.MediaFileId);
-            var saved = await SaveElsewhere().SaveAsync(mediaWorkRoot, outputPath, targetFolder, work.MoveOverwrite);
+            var saved = await SaveElsewhere().SaveAsync(mediaWorkRoot, outputPath, targetFolder, work.MoveOverwrite,
+                SubtitleFilePlanOf(work.Spec) is { } owed ? new OwedSubtitles(subtitleFiles, work.Original.Path, jobId, owed) : null, cancellationToken);
             if (saved.Error is { } error)
             {
                 // Failing here keeps the just-produced output in the work dir for inspection.
@@ -4401,7 +4412,7 @@ public sealed partial class QueueDispatcher(
         }
     }
 
-    private SaveElsewhere SaveElsewhere() => new(scopeFactory, environment);
+    private SaveElsewhere SaveElsewhere() => new(scopeFactory, environment, logger);
 
     // RunFfmpegAsync has reaped its process before cancellation reaches this handler.
     internal Task HandleCancelledAsync(int jobId, int executionAttempt) =>

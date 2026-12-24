@@ -279,6 +279,7 @@ public sealed class OptimisarrDbContext(DbContextOptions<OptimisarrDbContext> op
             entity.Property(library => library.AudioTargetCodec).HasMaxLength(32);
             entity.Property(library => library.KeepAudioLanguages).HasMaxLength(256);
             entity.Property(library => library.KeepSubtitleLanguages).HasMaxLength(256);
+            entity.Property(library => library.SaveSubtitleLanguages).HasMaxLength(256);
             entity.Property(library => library.TargetImageFormat).HasMaxLength(32);
             entity.Property(library => library.TargetFolder).HasMaxLength(1024);
         });
@@ -299,6 +300,7 @@ public sealed class OptimisarrDbContext(DbContextOptions<OptimisarrDbContext> op
             entity.Property(file => file.AudioCodecs).HasMaxLength(256);
             entity.Property(file => file.AudioLanguages).HasMaxLength(256);
             entity.Property(file => file.SubtitleLanguages).HasMaxLength(512);
+            entity.Property(file => file.SubtitleCodecs).HasMaxLength(512);
             entity.Property(file => file.AudioTrackBytes).HasMaxLength(Optimisarr.Core.Queue.TrackSizes.MaxStoredLength);
             entity.Property(file => file.SubtitleTrackBytes).HasMaxLength(Optimisarr.Core.Queue.TrackSizes.MaxStoredLength);
             entity.Property(file => file.TrimOnlyTagRefusal).HasMaxLength(512);

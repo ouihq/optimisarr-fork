@@ -38,6 +38,9 @@ public sealed record RuleOverrides
     public bool? TrimSilenceWithoutConverting { get; init; }
     public IReadOnlyList<string>? KeepAudioLanguages { get; init; }
     public IReadOnlyList<string>? KeepSubtitleLanguages { get; init; }
+    public bool? SaveSubtitleFiles { get; init; }
+    public bool? RemoveSavedSubtitles { get; init; }
+    public IReadOnlyList<string>? SaveSubtitleLanguages { get; init; }
     public double? MinimumTrackRemovalSavingPercent { get; init; }
     public long? MinimumTrackRemovalSavingBytes { get; init; }
     public bool? ReencodeLossyAudio { get; init; }

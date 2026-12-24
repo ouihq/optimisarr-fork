@@ -15,7 +15,7 @@ namespace Optimisarr.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Optimisarr.Data.ActivityWatcher", b =>
                 {
@@ -861,6 +861,9 @@ namespace Optimisarr.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SubtitleFilePlanJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("SuperResolutionApplied")
                         .HasColumnType("INTEGER");
 
@@ -1318,6 +1321,9 @@ namespace Optimisarr.Data.Migrations
                     b.Property<long?>("ReencodeSameCodecAboveBytes")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("RemoveSavedSubtitles")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("RequireAudioRetained")
                         .HasColumnType("INTEGER");
 
@@ -1330,6 +1336,13 @@ namespace Optimisarr.Data.Migrations
                     b.Property<string>("RuleProfile")
                         .IsRequired()
                         .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("SaveSubtitleFiles")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SaveSubtitleLanguages")
+                        .HasMaxLength(256)
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("SkipEfficientSources")
@@ -1536,6 +1549,10 @@ namespace Optimisarr.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SubtitleCodecs")
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("SubtitleLanguages")
                         .HasMaxLength(512)
                         .HasColumnType("TEXT");
@@ -1676,6 +1693,9 @@ namespace Optimisarr.Data.Migrations
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SubtitleFilesJson")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");

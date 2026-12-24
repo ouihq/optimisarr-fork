@@ -107,7 +107,10 @@ internal readonly record struct ParsedLibrary(
     double? MinimumTrackRemovalSavingPercent = null,
     long? MinimumTrackRemovalSavingBytes = null,
     // Null keeps the encoder's own keyframe interval.
-    int? KeyframeIntervalSeconds = null);
+    int? KeyframeIntervalSeconds = null,
+    bool SaveSubtitleFiles = false,
+    bool RemoveSavedSubtitles = false,
+    string? SaveSubtitleLanguages = null);
 
 /// <summary>Validates and normalises a library create/update request.</summary>
 internal static class LibraryRequestParser
@@ -507,6 +510,14 @@ internal static class LibraryRequestParser
             return false;
         }
 
+        if (!TryParseLanguageList(request.SaveSubtitleLanguages, out var saveSubtitleLanguages))
+        {
+            error =
+                $"Languages to save as subtitle files must be comma-separated, registered individual ISO 639 codes " +
+                $"and at most {TrackLanguages.MaxLanguageListLength} characters (e.g. \"eng, jpn\").";
+            return false;
+        }
+
         // The form offers a fixed set of chips, but this endpoint takes free text and the value is
         // persisted. Bounding the length keeps a malformed or hostile request from writing an
         // unbounded column, the same reasoning as the kept-language lists.
@@ -732,7 +743,11 @@ internal static class LibraryRequestParser
             request.TrimSilenceWithoutConverting ?? false,
             request.MinimumTrackRemovalSavingPercent,
             request.MinimumTrackRemovalSavingBytes,
-            request.KeyframeIntervalSeconds);
+            request.KeyframeIntervalSeconds,
+            request.SaveSubtitleFiles ?? false,
+            // A track is only ever removed because it was saved.
+            request.SaveSubtitleFiles == true && request.RemoveSavedSubtitles == true,
+            saveSubtitleLanguages);
         error = null;
         return true;
     }

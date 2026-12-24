@@ -37,8 +37,9 @@ public sealed record PlannedImage(string Format, int Quality, ImageDownscaleMode
 /// </summary>
 public sealed record PlannedSound(string? Codec, int? BitrateKbps, bool DownmixToStereo, bool TrimsSilence = false, bool TrimOnly = false);
 
-/// <summary>One audio or subtitle track of the source, in stream order, and whether the new file keeps it.</summary>
-public sealed record PlannedTrack(int Index, string? Language, bool Kept);
+/// <summary>One audio or subtitle track of the source, in stream order, and whether the new file keeps it.
+/// <see cref="SavedAsFile"/> is a text subtitle also written to a file beside the video.</summary>
+public sealed record PlannedTrack(int Index, string? Language, bool Kept, bool SavedAsFile = false);
 
 /// <summary>
 /// What removing tracks would save, for a job that only removes tracks. <see cref="Bytes"/> and
@@ -108,6 +109,7 @@ public static class OptimisationPlanner
             sourceSubtitleLanguages: media.SubtitleLanguages,
             sourceWidth: media.Width,
             sourceHeight: media.Height,
+            sourceSubtitleCodecs: media.SubtitleCodecs,
             audioTrimOnly: trimOnly);
 
         var fileName = Path.GetFileName(spec.OutputPath);
@@ -179,7 +181,7 @@ public static class OptimisationPlanner
             picture,
             new PlannedSound(spec.AudioEncoder is null ? null : rules.VideoAudioCodec, spec.AudioBitrateKbps, spec.DownmixToStereo),
             Tracks(media.AudioLanguages, spec.RemoveAudioStreamIndexes),
-            Tracks(media.SubtitleLanguages, spec.RemoveSubtitleStreamIndexes),
+            Tracks(media.SubtitleLanguages, spec.RemoveSubtitleStreamIndexes, spec.SubtitleFiles),
             file,
             TrackSaving: TrackSavingOf(media, rules, spec.RemoveAudioStreamIndexes ?? [], spec.RemoveSubtitleStreamIndexes ?? []));
     }
@@ -203,6 +205,8 @@ public static class OptimisationPlanner
 
     // Null when the languages were never captured: the kept-languages rule then removes nothing,
     // and the plan must not pretend to know which tracks there are.
-    private static IReadOnlyList<PlannedTrack>? Tracks(IReadOnlyList<string?>? languages, IReadOnlyList<int>? removed) =>
-        languages?.Select((language, index) => new PlannedTrack(index, language, removed?.Contains(index) != true)).ToList();
+    private static IReadOnlyList<PlannedTrack>? Tracks(
+        IReadOnlyList<string?>? languages, IReadOnlyList<int>? removed, IReadOnlyList<SubtitleFile>? saved = null) =>
+        languages?.Select((language, index) => new PlannedTrack(index, language, removed?.Contains(index) != true,
+            saved?.Any(file => file.TrackIndex == index) == true)).ToList();
 }

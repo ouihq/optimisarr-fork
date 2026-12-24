@@ -54,7 +54,9 @@ public static class TranscodeSpecResolver
         AudioTrimOnlyPlan? audioTrimOnly = null,
         // Reading an MP4-family video's own tags showed they can be copied into a new file; see
         // Mp4MovieTagCarryOver.Refusal. When they cannot, FFmpeg writes the tags as before #598.
-        bool sourceMp4TagsCopyable = true)
+        bool sourceMp4TagsCopyable = true,
+        // What each subtitle track is for, which only names a saved subtitle file; see SubtitleFiles.
+        IReadOnlyList<string?>? sourceSubtitleRoles = null)
     {
         if (kind == MediaKind.Image)
         {
@@ -132,9 +134,8 @@ public static class TranscodeSpecResolver
             ? null
             : FrameRatePlanner.Plan(sourceFrameRate, rules.MaxFrameRate, sourceIsVariableFrameRate);
 
-        var removedSubtitles = sourceSubtitleLanguages is null
-            ? Array.Empty<int>()
-            : SubtitleTrackSelection.SelectRemovals(sourceSubtitleLanguages, rules.KeepSubtitleLanguages);
+        var removedSubtitles = SubtitleFiles.Removals(sourceSubtitleLanguages, sourceSubtitleCodecs, rules);
+        var subtitleFiles = SubtitleFiles.Plan(sourceSubtitleLanguages, sourceSubtitleCodecs, sourceSubtitleRoles, rules);
 
         return new TranscodeSpec(
             inputPath,
@@ -172,6 +173,7 @@ public static class TranscodeSpecResolver
             // An MP4-family file's tags are boxes FFmpeg cannot copy exactly into another (#598).
             CopiesSourceMp4Tags = sourceMp4TagsCopyable && IsMp4Container(Path.GetExtension(relativePath)) && IsMp4Container(container),
             SourceSubtitleCodecs = sourceSubtitleCodecs,
+            SubtitleFiles = subtitleFiles.Count > 0 ? subtitleFiles : null,
             // Counted in the frames the encode produces, so a capped encode keeps the same seconds.
             KeyframeIntervalFrames = rules.TargetVideoCodec is null
                 ? null

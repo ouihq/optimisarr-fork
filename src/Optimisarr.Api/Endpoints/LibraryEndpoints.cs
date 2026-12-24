@@ -183,6 +183,9 @@ internal static class LibraryEndpoints
                 SuperResolutionScale = parsed.SuperResolutionScale,
                 KeepAudioLanguages = parsed.KeepAudioLanguages,
                 KeepSubtitleLanguages = parsed.KeepSubtitleLanguages,
+                SaveSubtitleFiles = parsed.SaveSubtitleFiles,
+                RemoveSavedSubtitles = parsed.RemoveSavedSubtitles,
+                SaveSubtitleLanguages = parsed.SaveSubtitleLanguages,
                 MinimumTrackRemovalSavingPercent = parsed.MinimumTrackRemovalSavingPercent,
                 MinimumTrackRemovalSavingBytes = parsed.MinimumTrackRemovalSavingBytes,
                 KeyframeIntervalSeconds = parsed.KeyframeIntervalSeconds,
@@ -339,6 +342,9 @@ internal static class LibraryEndpoints
             }
             library.KeepAudioLanguages = parsed.KeepAudioLanguages;
             library.KeepSubtitleLanguages = parsed.KeepSubtitleLanguages;
+            library.SaveSubtitleFiles = parsed.SaveSubtitleFiles;
+            library.RemoveSavedSubtitles = parsed.RemoveSavedSubtitles;
+            library.SaveSubtitleLanguages = parsed.SaveSubtitleLanguages;
             library.MinimumTrackRemovalSavingPercent = parsed.MinimumTrackRemovalSavingPercent;
             library.MinimumTrackRemovalSavingBytes = parsed.MinimumTrackRemovalSavingBytes;
             library.KeyframeIntervalSeconds = parsed.KeyframeIntervalSeconds;

@@ -92,6 +92,7 @@ public sealed class ReplacementService
     private readonly LifetimeStatsStore _lifetime;
     private readonly ReplacementCoordinator _coordinator;
     private readonly JobLogStore? _jobLogs;
+    private readonly SubtitleFileWriter _subtitles;
 
     public ReplacementService(
         OptimisarrDbContext db,
@@ -102,10 +103,11 @@ public sealed class ReplacementService
         NotificationService notifications,
         ReplacementCoordinator coordinator,
         JobLogStore jobLogs,
+        SubtitleFileWriter subtitles,
         ILogger<ReplacementService> logger)
         : this(db, inventory, settings, TrashPaths.Resolve(environment), logger,
             refresh: refresh, notifications: notifications, workRoot: WorkPaths.Resolve(environment),
-            coordinator: coordinator, jobLogs: jobLogs)
+            coordinator: coordinator, jobLogs: jobLogs, subtitles: subtitles)
     {
     }
 
@@ -126,10 +128,12 @@ public sealed class ReplacementService
         string? workRoot = null,
         Func<string, string, FileMoveResult>? moveFile = null,
         ReplacementCoordinator? coordinator = null,
-        JobLogStore? jobLogs = null)
+        JobLogStore? jobLogs = null,
+        SubtitleFileWriter? subtitles = null)
     {
         _db = db;
         _jobLogs = jobLogs;
+        _subtitles = subtitles ?? new SubtitleFileWriter("ffmpeg", logger);
         _inventory = inventory;
         _settings = settings;
         _trashRoot = trashRoot;
@@ -466,6 +470,10 @@ public sealed class ReplacementService
         if (automatic && !await IsAutomaticAcceptanceEnabledAsync(media.LibraryId, cancellationToken))
             return ReplacementActionResult.Deferred("Auto-accept is off for this library. The verified output is ready for manual replacement; the original was left untouched.");
 
+        // Every try reads the whole source for its subtitles, so one that failed waits; a person need not.
+        if (automatic && _subtitles.IsHeld(job.Id, job.ExecutionAttempt))
+            return ReplacementActionResult.Deferred("Saving this file's subtitles failed a short while ago. It is tried again later; the original was left untouched.");
+
         var settings = await _settings.GetQueueSettingsAsync(cancellationToken);
         if (settings.DryRunMode)
         {
@@ -674,10 +682,32 @@ public sealed class ReplacementService
 
         WriteScope finalization;
         var staged = stageOutput ? StagingPathFor(plan.FinalPath, job.Id) : null;
+        var savingSubtitles = false;
         try
         {
             if (!LibraryPathSafety.IsSafeFile(media.Path, media.Library?.Path))
                 throw new IOException(LibraryPathSafety.Refusal);
+
+            // The verified output may lack subtitle tracks that only the original still holds. Their
+            // files are extracted, recorded and placed before the original moves anywhere.
+            if (job.SubtitleFilePlanJson is { } owedSubtitles)
+            {
+                savingSubtitles = true;
+                var subtitlePlan = JsonSerializer.Deserialize<SubtitleFilePlan>(owedSubtitles)
+                    ?? throw new SubtitleFileException("The record of which subtitles to save is missing.");
+                var subtitles = await _subtitles.PrepareAsync(media.Path, plan.FinalPath, job.Id, subtitlePlan, cancellationToken);
+                replacement.SubtitleFilesJson = JsonSerializer.Serialize(subtitles);
+                await _db.SaveChangesAsync(cancellationToken);
+                await SubtitleFileWriter.PlaceAsync(subtitles, cancellationToken);
+                savingSubtitles = false;
+                _subtitles.DiscardTemporary(plan.FinalPath, job.Id);
+
+                // Extraction can take minutes, like the staged copy below.
+                if (!LibraryPathSafety.IsSafeFile(media.Path, media.Library?.Path))
+                    throw new IOException(LibraryPathSafety.Refusal);
+                if (!await ProvenHashes.MatchesAsync(media.Path, replacement.OriginalSha256, cancellationToken))
+                    throw new IOException("The source changed while its subtitles were being saved; the replacement was refused.");
+            }
 
             // Step 0: the slow, verified copy across filesystems, beside the destination. The
             // work output stays where it is until the replacement is verified and committed.
@@ -757,7 +787,7 @@ public sealed class ReplacementService
                 && !File.Exists(job.WorkOutputPath);
             if (restored)
             {
-                _db.Replacements.Remove(replacement);
+                await ForgetReplacementAsync(replacement);
                 // The original is back, so nothing was accepted; the job stays a plain failure.
                 ForgetUnfinishedAcceptance(job);
                 if (outputLost && job.Status != JobStatus.ReadyToReplace)
@@ -780,12 +810,26 @@ public sealed class ReplacementService
                     $"Replacement failed and the original was restored, but the verified output is missing from the work directory ({ex.Message}). Retry the job to encode it again.";
                 return await RecordMissingWorkOutputFailureAsync(job, lostMessage, CancellationToken.None);
             }
+            var failures = restored && job.SubtitleFilePlanJson is not null && ex is not (SubtitleFileException or OperationCanceledException)
+                ? _subtitles.RecordFailure(job.Id, job.ExecutionAttempt)
+                : 0;
+            if (restored && (ex is SubtitleFileException
+                || automatic && savingSubtitles && failures >= SubtitleFileWriter.MaximumTries))
+            {
+                // Unusable subtitles stay unusable, and automatic replacement tries a failed run only so often.
+                _subtitles.ForgetFailures(job.Id, job.ExecutionAttempt);
+                var subtitleMessage = $"The original was left untouched, because its subtitles could not be saved as files. {ex.Message}";
+                return job.Status == JobStatus.ReadyToReplace
+                    ? await RecordVerificationRefusalAsync(job, "Subtitle files", subtitleMessage, automatic, CancellationToken.None)
+                    : ReplacementActionResult.Failed(subtitleMessage, permanent: true);
+            }
             var recovery = restored
                 ? "the original was restored"
                 : "the original remains protected by the recorded pending rollback path";
             return ReplacementActionResult.Failed($"Replacement failed and {recovery}: {ex.Message}");
         }
 
+        _subtitles.ForgetFailures(job.Id, job.ExecutionAttempt);
         await using (finalization)
         {
             replacement.Status = ReplacementStatus.Replaced;
@@ -1010,6 +1054,8 @@ public sealed class ReplacementService
                 + "The rollback stays pending until that is resolved.");
         }
 
+        await RemoveSubtitleFilesAsync(replacement);
+
         var media = await _db.MediaFiles.FirstOrDefaultAsync(f => f.Id == replacement.MediaFileId, cancellationToken);
         if (media is not null)
         {
@@ -1074,6 +1120,40 @@ public sealed class ReplacementService
             .FirstOrDefaultAsync(cancellationToken);
         return source is not null && paths.All(path => LibraryPathSafety.IsSafeFile(path, source.Root, allowMissingLeaf: true));
     }
+
+    private async Task RemoveSubtitleFilesAsync(ReplacementEntity replacement)
+    {
+        var root = await _db.MediaFiles.AsNoTracking().Where(file => file.Id == replacement.MediaFileId)
+            .Select(file => file.Library == null ? null : file.Library.Path).FirstOrDefaultAsync(CancellationToken.None);
+        var files = SubtitleFileWriter.Read(replacement.SubtitleFilesJson);
+        if (files.Any(file => file.Created))
+        {
+            // Another video in the folder may have found the same subtitles here and given up its own track
+            // for them. A purged original cannot bring that track back, so only a rolled-back one stops counting.
+            var records = await _db.Replacements.AsNoTracking()
+                .Where(other => other.Id != replacement.Id && other.SubtitleFilesJson != null && other.Status != ReplacementStatus.RolledBack)
+                .Select(other => other.SubtitleFilesJson).ToListAsync(CancellationToken.None);
+            var reliedOn = records.SelectMany(SubtitleFileWriter.Read).Select(file => file.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            await _subtitles.RemoveCreatedAsync(files.Where(file => !reliedOn.Contains(file.Path)).ToArray(), root);
+        }
+        _subtitles.DiscardTemporary(replacement.FinalPath, replacement.JobId);
+    }
+
+    // The original is in place with all its tracks, so files saved for a replacement that did not happen go too.
+    private async Task ForgetReplacementAsync(ReplacementEntity replacement)
+    {
+        // Held from the check to the removal, so no other replacement can record one of these files in between.
+        await using var write = await _db.BeginWriteAsync(CancellationToken.None);
+        await RemoveSubtitleFilesAsync(replacement);
+        await write.CommitAsync(CancellationToken.None);
+        _db.Replacements.Remove(replacement);
+    }
+
+    // A finished pair of moves counts only with every subtitle file it owed still there; otherwise the original returns.
+    private static bool SubtitleFilesArePresent(ReplacementEntity replacement) =>
+        replacement.SubtitleFilesJson is null
+            ? replacement.Job?.SubtitleFilePlanJson is null
+            : SubtitleFileWriter.Read(replacement.SubtitleFilesJson).All(file => File.Exists(file.Path));
 
     private async Task<bool> RestoreFromQuarantineAsync(
         ReplacementPlan plan,
@@ -1227,7 +1307,7 @@ public sealed class ReplacementService
         var quarantineExists = File.Exists(replacement.QuarantinePath);
         var finalIsComplete = FileHasLength(replacement.FinalPath, replacement.NewSizeBytes);
 
-        if (quarantineExists && !workOutputExists && finalIsComplete
+        if (quarantineExists && !workOutputExists && finalIsComplete && SubtitleFilesArePresent(replacement)
             && await FileContentIdentity.MatchesAsync(replacement.FinalPath, replacement.OutputSha256, cancellationToken)
             && await FileContentIdentity.MatchesAsync(replacement.QuarantinePath, replacement.OriginalSha256, cancellationToken))
         {
@@ -1248,7 +1328,7 @@ public sealed class ReplacementService
             if (await RestoreFromQuarantineAsync(
                 plan, replacement.OriginalPath, replacement.OutputSha256, replacement.OriginalSha256, replacement.MediaFileId, replacement.Job?.WorkOutputPath))
             {
-                _db.Replacements.Remove(replacement);
+                await ForgetReplacementAsync(replacement);
                 ForgetUnfinishedAcceptance(replacement.Job);
                 if (replacement.Job is { Status: not JobStatus.ReadyToReplace } failedJob
                     && !string.IsNullOrEmpty(failedJob.WorkOutputPath)
@@ -1275,7 +1355,7 @@ public sealed class ReplacementService
         else if (File.Exists(replacement.OriginalPath) && workOutputExists)
         {
             // The process stopped after recording Pending but before moving the original.
-            _db.Replacements.Remove(replacement);
+            await ForgetReplacementAsync(replacement);
             ForgetUnfinishedAcceptance(replacement.Job);
             await _db.SaveChangesAsync(cancellationToken);
             return true;
@@ -1291,7 +1371,7 @@ public sealed class ReplacementService
             // staging) and ephemeral /work storage (such as tmpfs) lost the work output on reboot.
             // Because OriginalPath is proven intact, clear the Pending row so the caller also
             // discards any leftover staged .partial file and the job can be retried cleanly.
-            _db.Replacements.Remove(replacement);
+            await ForgetReplacementAsync(replacement);
             ForgetUnfinishedAcceptance(replacement.Job);
             if (replacement.Job is { Status: not JobStatus.ReadyToReplace } failedJob
                 && !string.IsNullOrEmpty(failedJob.WorkOutputPath))
@@ -1397,6 +1477,7 @@ public sealed class ReplacementService
             return false;
         }
 
+        await RemoveSubtitleFilesAsync(replacement);
         var media = await _db.MediaFiles
             .FirstOrDefaultAsync(file => file.Id == replacement.MediaFileId, cancellationToken);
         if (media is not null)

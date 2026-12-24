@@ -119,6 +119,12 @@ public sealed class MediaFile
     public string? SubtitleLanguages { get; set; }
 
     /// <summary>
+    /// Comma-separated subtitle codecs in <see cref="SubtitleLanguages"/> order, "?" for an unknown one.
+    /// Null when the file has no subtitles or was probed before they were recorded.
+    /// </summary>
+    public string? SubtitleCodecs { get; set; }
+
+    /// <summary>
     /// Each audio track's size in bytes, in the same order as <see cref="AudioLanguages"/>, with
     /// "?" for a track whose size is neither recorded nor estimable (e.g. "4500000000, ?"). Null
     /// when the file was probed before track sizes were recorded; a minimum track-removal saving
