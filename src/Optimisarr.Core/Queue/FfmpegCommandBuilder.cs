@@ -32,8 +32,8 @@ public sealed record TranscodeSpec(
     // Audio-relative indexes of the source tracks a kept-languages rule removes from the
     // output (see AudioTrackSelection). Null or empty keeps every track.
     IReadOnlyList<int>? RemoveAudioStreamIndexes = null,
-    // Subtitle-relative indexes of the source tracks the kept-languages rule removes
-    // (see SubtitleTrackSelection). Null or empty keeps every track.
+    // Subtitle-relative indexes of the source tracks left out of the output, by the kept-languages
+    // rule or because they are saved as files (see SubtitleFiles.Removals). Null or empty keeps every track.
     IReadOnlyList<int>? RemoveSubtitleStreamIndexes = null,
     // Disposable video calibration candidates compare picture quality only. Excluding audio,
     // subtitles, attachments, and data keeps their timing and size out of that judgement.
@@ -101,6 +101,9 @@ public sealed record TranscodeSpec(
     /// <summary>Source subtitle codecs in subtitle-relative stream order, from a fresh probe.</summary>
     public IReadOnlyList<string?>? SourceSubtitleCodecs { get; init; }
 
+    /// <summary>The text subtitle tracks saved as files when the result takes its place; see <see cref="SubtitleFiles"/>.</summary>
+    public IReadOnlyList<SubtitleFile>? SubtitleFiles { get; init; }
+
     /// <summary>Probed precision to preserve when uploading software-decoded frames.</summary>
     public int? SourceBitDepth { get; init; }
 
@@ -146,6 +149,19 @@ public sealed record TranscodeSpec(
 public static class FfmpegCommandBuilder
 {
     private const int ExactClipSeekDecodeSeconds = 10;
+
+    /// <summary>
+    /// The input shift this encode applies to every track, which is none unless the output is MP4-family
+    /// and the picture is re-encoded whole. Saved subtitle files take the same one to stay in step.
+    /// </summary>
+    public static double AppliedInputOffset(TranscodeSpec spec) =>
+        IsVideoReencode(spec) && IsMp4Family(spec.OutputPath)
+            && spec.FrameRate is null && spec.ClipSeconds is null && spec.ClipStartSeconds is null
+            ? spec.InputTimestampOffsetSeconds
+            : 0;
+
+    private static bool IsVideoReencode(TranscodeSpec spec) =>
+        spec.Kind is not (MediaKind.Audio or MediaKind.Image) && spec.VideoCodec is not null;
 
     /// <param name="threads">
     /// CPU thread cap for encoding; <c>0</c> (or less) lets ffmpeg decide. Surfaced
@@ -197,8 +213,7 @@ public static class FfmpegCommandBuilder
         // Resolve the video encoder up front: a hardware encoder may need its device
         // initialised *before* the input (FFmpeg requires -vaapi_device / -init_hw_device
         // pre-input). Only a video re-encode (a non-null target codec) needs one.
-        var isVideoReencode = spec.Kind is not (MediaKind.Audio or MediaKind.Image)
-            && spec.VideoCodec is not null;
+        var isVideoReencode = IsVideoReencode(spec);
         var encoder = isVideoReencode ? (videoEncoder ?? EncoderFor(spec.VideoCodec!)) : null;
         var family = encoder is null ? EncoderFamily.Cpu : FamilyOf(encoder);
 
@@ -235,12 +250,12 @@ public static class FfmpegCommandBuilder
             args.Add("+genpts");
         }
 
-        if (isVideoReencode && IsMp4Family(spec.OutputPath) && spec.FrameRate is null && spec.ClipSeconds is null && spec.ClipStartSeconds is null
-            && spec.InputTimestampOffsetSeconds != 0)
+        var inputOffset = AppliedInputOffset(spec);
+        if (inputOffset != 0)
         {
-            if (!double.IsFinite(spec.InputTimestampOffsetSeconds) || spec.InputTimestampOffsetSeconds < 0 || spec.InputTimestampOffsetSeconds > InputTimestampOffset.MaximumSeconds)
+            if (!double.IsFinite(inputOffset) || inputOffset < 0 || inputOffset > InputTimestampOffset.MaximumSeconds)
                 throw new ArgumentOutOfRangeException(nameof(spec), "Invalid input timestamp correction.");
-            args.AddRange(["-itsoffset", spec.InputTimestampOffsetSeconds.ToString("0.#########", System.Globalization.CultureInfo.InvariantCulture)]);
+            args.AddRange(["-itsoffset", inputOffset.ToString("0.#########", System.Globalization.CultureInfo.InvariantCulture)]);
         }
 
         var clipSeek = ResolveClipSeek(spec);

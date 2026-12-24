@@ -94,6 +94,9 @@ internal static class LibraryRuleResolution
             KeepSubtitleLanguages = string.IsNullOrWhiteSpace(library.KeepSubtitleLanguages)
                 ? null
                 : TrackLanguages.ParseLanguageList(library.KeepSubtitleLanguages),
+            SaveSubtitleFiles = library.SaveSubtitleFiles,
+            RemoveSavedSubtitles = library.SaveSubtitleFiles && library.RemoveSavedSubtitles,
+            SaveSubtitleLanguages = TrackLanguages.ParseLanguageList(library.SaveSubtitleLanguages),
             MinimumTrackRemovalSavingPercent = library.MinimumTrackRemovalSavingPercent,
             MinimumTrackRemovalSavingBytes = library.MinimumTrackRemovalSavingBytes,
             ReencodeLossyAudio = library.ReencodeLossyAudio,

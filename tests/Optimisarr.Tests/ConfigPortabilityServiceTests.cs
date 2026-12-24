@@ -252,6 +252,42 @@ public sealed class ConfigPortabilityServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Saving_subtitles_as_files_travels_with_its_backup_and_an_older_backup_means_off()
+    {
+        await using (var db = CreateDb())
+        {
+            db.Libraries.Add(new Library
+            {
+                Name = "Films", Path = "/data/films", MediaType = MediaType.Film, RuleProfile = RuleProfile.TrackCleanup,
+                SaveSubtitleFiles = true, RemoveSavedSubtitles = true, SaveSubtitleLanguages = "eng",
+            });
+            await db.SaveChangesAsync();
+        }
+        var snapshot = await ExportAsync();
+        ConfigSnapshot With(bool? save, bool? remove, string? languages) => snapshot with
+        {
+            Libraries = snapshot.Libraries.Select(library => library with
+            {
+                SaveSubtitleFiles = save, RemoveSavedSubtitles = remove, SaveSubtitleLanguages = languages,
+            }).ToArray(),
+        };
+        async Task<(bool, bool, string?)> StoredAsync()
+        {
+            await using var db = CreateDb();
+            var library = await db.Libraries.SingleAsync(library => library.Path == "/data/films");
+            return (library.SaveSubtitleFiles, library.RemoveSavedSubtitles, library.SaveSubtitleLanguages);
+        }
+
+        Assert.True((await ImportAsync(With(null, null, null))).Applied);
+        Assert.Equal((false, false, null), await StoredAsync());
+        Assert.True((await ImportAsync(With(false, true, null))).Applied);
+        Assert.Equal((false, false, null), await StoredAsync());
+        Assert.True((await ImportAsync(snapshot)).Applied);
+        Assert.Equal((true, true, "eng"), await StoredAsync());
+        Assert.False((await ImportAsync(With(true, true, "nonsense"))).Applied);
+    }
+
+    [Fact]
     public async Task A_minimum_track_removal_saving_travels_with_its_backup_and_an_older_backup_means_none()
     {
         await using (var db = CreateDb())

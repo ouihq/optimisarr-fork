@@ -1025,6 +1025,39 @@ file's subtitles are all in non-kept languages they are all removed and the file
 with none. Verification expects exactly the planned subtitle retention, so an encode
 that drops a stream beyond the plan still fails.
 
+**Save subtitles as files** (**Audio & subtitles**, off by default) puts each text subtitle track of a
+video in its own file beside it, where Jellyfin, Plex and Bazarr find it. The original is read once,
+on the server, when the finished video replaces it or is saved to another folder. A
+preview and a remote worker write no subtitle files, and a dry run writes none into the library. Saving
+to another folder is not held back by a dry run, so the video and its subtitle files are still written there.
+
+- **Formats.** SubRip, MP4 text (`mov_text`) and WebVTT become UTF-8 `.srt`. ASS and SSA are saved as
+  `.ass` with their styling. Image subtitles (PGS, VobSub, DVB) are never saved, and this setting never
+  removes them.
+- **Names.** Files take the new video's name, a language code and what the track is for:
+  `Movie.en.srt`, `Movie.en.forced.srt`, `Movie.en.sdh.srt`, `Movie.en.commentary.srt`. The two-letter code is used where the
+  language has one, and a track with no language tag is saved as `Movie.srt`. A second track with the
+  same name becomes `Movie.en.2.srt`. An existing file is never overwritten: one with the same content
+  is reused, and otherwise the new file takes the next free name.
+- **Languages to save** limits which tracks are saved, using the same codes as the fields above. Blank
+  saves every text subtitle, including those with no language tag.
+- **Remove saved subtitles from the video** (off by default, and only with the setting above) takes out
+  exactly the tracks that were saved. Verification expects that plan and nothing less. **Keep subtitle
+  languages** still applies: a text track that it drops is saved first when it is on the save list.
+- **If a track cannot be saved**, the replacement stops with the reason and the original stays as it was.
+  When FFmpeg reports a problem or the disk fails, automatic replacement tries again after 10 and then 20
+  minutes, and saving to another folder tries again twice, 30 seconds apart; after three tries the job fails.
+  An empty or unreadable subtitle, or a file name too long for the disk, fails it at once. This is found after the encode,
+  because the files are written only when the video is about to be replaced. An empty subtitle track
+  also stops it; leave its language out of **Languages to save** to go ahead.
+- **Rolling back** removes the subtitle files the job created, unless they were edited since or another replaced video relies on them.
+- **Which files are picked up.** Under **Track cleanup**, and **Remux / cleanup** for a file already in
+  its container, a file whose only work is moving subtitles to files is eligible while removal is on.
+  Saving without removal never makes a file worth rewriting, and presets that re-encode do not re-encode
+  a file because of its subtitles. Files probed before this version need **Re-probe** first. The
+  library's minimum saving and **Require output to be smaller than the original** still apply, and
+  because subtitles are small, either can turn such a file down.
+
 Language removal is fail-closed. Optimisarr accepts only registered, individual ISO
 639 languages and stores their canonical ISO 639-2/T form (`en` → `eng`, `fre` →
 `fra`). Unknown, malformed, collective, special-purpose, untagged, and private-use

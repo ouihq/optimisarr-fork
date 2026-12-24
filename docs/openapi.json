@@ -3334,6 +3334,12 @@
             "default": false,
             "type": "boolean"
           },
+          "removeSavedSubtitles": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
           "requireAudioRetained": {
             "type": [
               "null",
@@ -3354,6 +3360,18 @@
           },
           "ruleProfile": {
             "type": "string"
+          },
+          "saveSubtitleFiles": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "saveSubtitleLanguages": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "skipEfficientSources": {
             "type": [
@@ -4758,6 +4776,10 @@
               "null",
               "string"
             ]
+          },
+          "savedAsFile": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [
@@ -6613,6 +6635,12 @@
               "string"
             ]
           },
+          "removeSavedSubtitles": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
           "requireAudioRetained": {
             "type": [
               "null",
@@ -6632,6 +6660,18 @@
             ]
           },
           "ruleProfile": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "saveSubtitleFiles": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "saveSubtitleLanguages": {
             "type": [
               "null",
               "string"

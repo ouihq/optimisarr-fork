@@ -129,7 +129,11 @@ public sealed record LibrarySnapshot(
     double? MinimumTrackRemovalSavingPercent = null,
     long? MinimumTrackRemovalSavingBytes = null,
     // Null, including on an older snapshot, means the encoder default those libraries always used.
-    int? KeyframeIntervalSeconds = null);
+    int? KeyframeIntervalSeconds = null,
+    // Null on an older snapshot means off, and no language list saves every text track.
+    bool? SaveSubtitleFiles = null,
+    bool? RemoveSavedSubtitles = null,
+    string? SaveSubtitleLanguages = null);
 
 /// <summary>An activity watcher definition, matched on its <see cref="Name"/> when imported.</summary>
 public sealed record ActivityWatcherSnapshot(

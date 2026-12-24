@@ -230,6 +230,15 @@ public static class TrackLanguages
         return CanonicalCodes.TryGetValue(code, out canonical!);
     }
 
+    /// <summary>
+    /// How a file name spells a track's language: the two-letter code where one exists ("en"),
+    /// otherwise the three-letter one. Null when the language is unknown.
+    /// </summary>
+    public static string? FileNameCode(string? tag) =>
+        TryCanonicaliseKnown(tag, out var canonical)
+            ? CanonicalCodes.FirstOrDefault(pair => pair.Key.Length == 2 && pair.Value == canonical).Key ?? canonical
+            : null;
+
     private static IReadOnlyList<string> SplitLanguageList(string value) =>
         value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 }

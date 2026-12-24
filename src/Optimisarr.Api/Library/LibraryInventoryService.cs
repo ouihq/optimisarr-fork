@@ -224,6 +224,7 @@ public sealed class LibraryInventoryService(
             file.AudioBitrateKbps = null;
             file.SubtitleTrackCount = null;
             file.SubtitleLanguages = null;
+            file.SubtitleCodecs = null;
             file.AudioTrackBytes = null;
             file.SubtitleTrackBytes = null;
             file.IsHdr = false;
@@ -397,6 +398,9 @@ public sealed class LibraryInventoryService(
             file.SubtitleTrackCount = result.SubtitleTrackCount;
             file.SubtitleLanguages = result.SubtitleLanguages.Count > 0
                 ? string.Join(", ", result.SubtitleLanguages.Select(language => language ?? "und"))
+                : null;
+            file.SubtitleCodecs = result.SubtitleCodecs.Count > 0
+                ? string.Join(", ", result.SubtitleCodecs.Select(codec => codec ?? "?"))
                 : null;
             file.AudioTrackBytes = TrackSizes.Format(result.AudioTrackBytes);
             file.SubtitleTrackBytes = TrackSizes.Format(result.SubtitleTrackBytes);

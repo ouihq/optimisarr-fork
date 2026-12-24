@@ -277,6 +277,13 @@ public sealed class Job
     public string? VerifiedSourceSha256 { get; set; }
     public string? VerifiedOutputSha256 { get; set; }
 
+    /// <summary>
+    /// The subtitle files owed for the verified output, as a <see cref="SubtitleFilePlan"/>. Recorded with
+    /// the verdict, because that output may lack the tracks: it takes the original's place only once
+    /// every file is written. Null when the job saves none.
+    /// </summary>
+    public string? SubtitleFilePlanJson { get; set; }
+
     // --- Verification (Phase 4: populated once the output has been verified) ---
 
     /// <summary>Size of the source the output was judged against, recorded at verification time.</summary>

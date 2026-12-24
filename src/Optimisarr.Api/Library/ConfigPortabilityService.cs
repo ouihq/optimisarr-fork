@@ -250,6 +250,10 @@ public sealed class ConfigPortabilityService(
             library.KeepAudioLanguages = keepAudioLanguages;
             _ = TrackLanguages.TryNormaliseLanguageList(snapshot.KeepSubtitleLanguages, out var keepSubtitleLanguages);
             library.KeepSubtitleLanguages = keepSubtitleLanguages;
+            library.SaveSubtitleFiles = snapshot.SaveSubtitleFiles ?? false;
+            library.RemoveSavedSubtitles = library.SaveSubtitleFiles && snapshot.RemoveSavedSubtitles == true;
+            _ = TrackLanguages.TryNormaliseLanguageList(snapshot.SaveSubtitleLanguages, out var saveSubtitleLanguages);
+            library.SaveSubtitleLanguages = saveSubtitleLanguages;
             library.MinimumTrackRemovalSavingPercent = snapshot.MinimumTrackRemovalSavingPercent;
             library.MinimumTrackRemovalSavingBytes = snapshot.MinimumTrackRemovalSavingBytes;
             library.KeyframeIntervalSeconds = snapshot.KeyframeIntervalSeconds;
@@ -691,7 +695,10 @@ public sealed class ConfigPortabilityService(
         library.TrimSilenceWithoutConverting,
         library.MinimumTrackRemovalSavingPercent,
         library.MinimumTrackRemovalSavingBytes,
-        library.KeyframeIntervalSeconds);
+        library.KeyframeIntervalSeconds,
+        library.SaveSubtitleFiles,
+        library.RemoveSavedSubtitles,
+        library.SaveSubtitleLanguages);
 
     private static string? NormaliseEncoderPreset(string? value) =>
         EncoderPresetPolicy.TryNormaliseSelection(value, out var normalised)

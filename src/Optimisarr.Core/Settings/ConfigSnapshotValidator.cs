@@ -131,6 +131,12 @@ public static class ConfigSnapshotValidator
                     $"{where} kept subtitle languages must be comma-separated registered individual ISO 639 codes " +
                     $"and at most {TrackLanguages.MaxLanguageListLength} characters.");
             }
+            if (!TrackLanguages.TryNormaliseLanguageList(library.SaveSubtitleLanguages, out _))
+            {
+                errors.Add(
+                    $"{where} saved subtitle languages must be comma-separated registered individual ISO 639 codes " +
+                    $"and at most {TrackLanguages.MaxLanguageListLength} characters.");
+            }
             if (library.TargetImageFormat is { } targetImageFormat
                 && !ImageTarget.IsEncodable(targetImageFormat)
                 && !targetImageFormat.Equals("avif", StringComparison.OrdinalIgnoreCase))

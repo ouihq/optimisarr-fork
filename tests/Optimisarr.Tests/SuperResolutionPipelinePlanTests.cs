@@ -128,6 +128,17 @@ public sealed class SuperResolutionPipelinePlanTests
     }
 
     [Fact]
+    public void Upscaled_work_shifts_no_input_so_saved_subtitles_are_not_shifted_either()
+    {
+        var work = VideoWork() with { SourcePicture = new PictureSize(640, 360) };
+        work = work with { Spec = work.Spec with { VideoCodec = "hevc", OutputPath = "/work/a.mp4", InputTimestampOffsetSeconds = 0.391 } };
+
+        var prepared = QueueDispatcher.PrepareSuperResolutionWork(work, Options, SuperResolutionQualityCheck.Off);
+
+        Assert.Equal(0, FfmpegCommandBuilder.AppliedInputOffset(prepared.Spec));
+    }
+
+    [Fact]
     public void An_anamorphic_dvd_is_upscaled_at_its_stored_size_and_must_keep_its_pixel_shape()
     {
         // A PAL widescreen DVD stores 720x576 and is shown at 1024x576. The engine doubles the

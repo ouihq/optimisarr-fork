@@ -2,8 +2,10 @@ using Optimisarr.Core.Tools;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Optimisarr.Core;
 using Optimisarr.Core.Domain;
+using Optimisarr.Core.Queue;
 using Optimisarr.Core.Verification;
 
 namespace Optimisarr.Core.Library;
@@ -58,6 +60,11 @@ public sealed record MediaProbeResult(
     public IReadOnlyList<string?> SubtitleCodecs { get; init; } = [];
     /// <summary>Absolute stream indexes in the same subtitle-relative order, when reported.</summary>
     public IReadOnlyList<int?> SubtitleStreamIndexes { get; init; } = [];
+    /// <summary>
+    /// What each subtitle track is for, in the same order: <see cref="SubtitleFiles.Forced"/>,
+    /// <see cref="SubtitleFiles.Commentary"/>, <see cref="SubtitleFiles.HearingImpaired"/>, or null for an ordinary track.
+    /// </summary>
+    public IReadOnlyList<string?> SubtitleRoles { get; init; } = [];
     /// <summary>
     /// Each audio track's size in bytes, in <see cref="AudioTracks"/> order: the muxer's own count
     /// where mkvmerge recorded one, otherwise estimated from the track's bitrate and duration.
@@ -361,6 +368,7 @@ public sealed class MediaProbeService : IMediaProbeService
         var subtitleLanguages = new List<string?>();
         var subtitleCodecs = new List<string?>();
         var subtitleStreamIndexes = new List<int?>();
+        var subtitleRoles = new List<string?>();
         var audioTrackBytes = new List<long?>();
         var subtitleTrackBytes = new List<long?>();
         var hasImageSubtitles = false;
@@ -505,6 +513,7 @@ public sealed class MediaProbeService : IMediaProbeService
                             && subtitleIndex.ValueKind == JsonValueKind.Number
                             && subtitleIndex.TryGetInt32(out var index) && index >= 0 ? index : null);
                         subtitleLanguages.Add(ReadLanguageTag(stream));
+                        subtitleRoles.Add(ReadSubtitleRole(stream));
                         subtitleTrackBytes.Add(ReadTrackBytes(stream, duration, statisticsDescribeThisFile));
                         if (SubtitleClassifier.IsImageBased(codecName))
                         {
@@ -591,7 +600,7 @@ public sealed class MediaProbeService : IMediaProbeService
             colorRange,
             fieldOrder)
         {
-            SubtitleCodecs = subtitleCodecs, SubtitleStreamIndexes = subtitleStreamIndexes,
+            SubtitleCodecs = subtitleCodecs, SubtitleStreamIndexes = subtitleStreamIndexes, SubtitleRoles = subtitleRoles,
             AudioTrackBytes = audioTrackBytes, SubtitleTrackBytes = subtitleTrackBytes, PixelAspect = pixelAspect,
             TagLanguage = tagLanguage?.Trim(), DolbyVision = dolbyVision,
             TileGridStreamGroupIndex = tileGridStreamGroupIndex, DisplayMatrixSeen = displayMatrixSeen, RawJson = json,
@@ -774,6 +783,26 @@ public sealed class MediaProbeService : IMediaProbeService
         && disposition.TryGetProperty("attached_pic", out var attachedPic)
         && attachedPic.TryGetInt32(out var flag)
         && flag == 1;
+
+    // Many releases set no flag and say it only in the track's title.
+    private static string? ReadSubtitleRole(JsonElement stream)
+    {
+        var title = stream.TryGetProperty("tags", out var tags) && tags.ValueKind == JsonValueKind.Object
+            ? tags.EnumerateObject().FirstOrDefault(tag => tag.Name.Equals("title", StringComparison.OrdinalIgnoreCase)
+                && tag.Value.ValueKind == JsonValueKind.String).Value is { ValueKind: JsonValueKind.String } value ? value.GetString()! : ""
+            : "";
+        if (HasFlag("forced") || Regex.IsMatch(title, @"\bforced\b", RegexOptions.IgnoreCase))
+            return SubtitleFiles.Forced;
+        if (HasFlag("comment") || Regex.IsMatch(title, @"\bcommentary\b", RegexOptions.IgnoreCase))
+            return SubtitleFiles.Commentary;
+        return HasFlag("hearing_impaired") || Regex.IsMatch(title, @"\b(sdh|cc)\b", RegexOptions.IgnoreCase)
+            ? SubtitleFiles.HearingImpaired
+            : null;
+
+        bool HasFlag(string name) => stream.TryGetProperty("disposition", out var disposition)
+            && disposition.ValueKind == JsonValueKind.Object
+            && disposition.TryGetProperty(name, out var flag) && flag.TryGetInt32(out var set) && set == 1;
+    }
 
     // The optimisation fingerprint is a container-level tag (format.tags). ffprobe may
     // report the key in any case, so the match is case-insensitive; an empty value counts

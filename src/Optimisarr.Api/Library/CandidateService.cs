@@ -217,6 +217,7 @@ public sealed class CandidateService(OptimisarrDbContext db)
                 AudioCodecSummary = file.AudioCodecs,
                 TrimOnlyTagRefusal = file.TrimOnlyTagRefusal,
                 Mp4TagRefusal = file.Mp4TagRefusal,
+                SubtitleCodecs = TrackLanguages.ParseTrackLanguages(file.SubtitleCodecs),
                 AudioTrackBytes = TrackSizes.Parse(file.AudioTrackBytes),
                 SubtitleTrackBytes = TrackSizes.Parse(file.SubtitleTrackBytes),
             };

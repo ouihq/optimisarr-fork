@@ -162,6 +162,29 @@ public sealed class MigrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Subtitle_file_migration_leaves_existing_libraries_saving_nothing()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);
+        var options = new DbContextOptionsBuilder<OptimisarrDbContext>().UseSqlite($"Data Source={_dbPath};Pooling=False").Options;
+        await using var db = new OptimisarrDbContext(options);
+        var migrator = db.Database.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
+        await migrator.MigrateAsync("20261219183000_ClearDiagnosticCaptures");
+        await db.Database.ExecuteSqlRawAsync("""
+            INSERT INTO Libraries (Name, Path, MediaType, RuleProfile, Enabled, CreatedAt, UpdatedAt, KeepSubtitleLanguages)
+            VALUES ('Films', '/data/films', 'Film', 'TrackCleanup', 1,
+                '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00', 'eng');
+            """);
+        await migrator.MigrateAsync();
+        await migrator.MigrateAsync();
+
+        var library = await db.Libraries.SingleAsync();
+        Assert.Equal("eng", library.KeepSubtitleLanguages);
+        Assert.False(library.SaveSubtitleFiles);
+        Assert.False(library.RemoveSavedSubtitles);
+        Assert.Null(library.SaveSubtitleLanguages);
+    }
+
+    [Fact]
     public async Task Keyframe_interval_migration_leaves_existing_libraries_on_the_encoder_default()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);

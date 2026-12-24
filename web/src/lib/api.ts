@@ -185,6 +185,12 @@ export type LibraryRules = {
   superResolutionScale: number | null
   keepAudioLanguages: string | null
   keepSubtitleLanguages: string | null
+  /** Text subtitles are saved as files beside the video. Absent from servers before it existed. */
+  saveSubtitleFiles?: boolean
+  /** The saved tracks are taken out of the video; only with saveSubtitleFiles. */
+  removeSavedSubtitles?: boolean
+  /** Null saves every text subtitle. */
+  saveSubtitleLanguages?: string | null
   /**
    * A job that only removes tracks rewrites the file only when they are at least this share of it.
    * Null sets no minimum. Absent from servers before it existed.
@@ -1295,7 +1301,7 @@ export type MediaPlan = {
     needsReprobe?: boolean
   } | null
 }
-export type MediaPlanTrack = { index: number; language: string | null; kept: boolean }
+export type MediaPlanTrack = { index: number; language: string | null; kept: boolean; savedAsFile?: boolean }
 
 /** What turning dry-run off would start without anyone pressing anything further. */
 export type DryRunUnlockEffects = {

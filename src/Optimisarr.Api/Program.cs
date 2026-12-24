@@ -185,6 +185,8 @@ builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<ProviderConnectService>();
 builder.Services.AddSingleton<ReplacementCoordinator>();
 builder.Services.AddScoped<ReplacementService>();
+builder.Services.AddSingleton(services => new SubtitleFileWriter(
+    transcodeFfmpeg, services.GetRequiredService<ILogger<SubtitleFileWriter>>()));
 builder.Services.AddScoped<LifetimeStatsStore>();
 builder.Services.AddScoped<TimedCleanupService>();
 builder.Services.AddHttpClient();
@@ -640,7 +642,10 @@ internal sealed record SaveLibraryRequest(
     double? MinimumTrackRemovalSavingPercent = null,
     long? MinimumTrackRemovalSavingBytes = null,
     // Null keeps the encoder's own keyframe interval, so a client that leaves it out saves none.
-    int? KeyframeIntervalSeconds = null);
+    int? KeyframeIntervalSeconds = null,
+    bool? SaveSubtitleFiles = null,
+    bool? RemoveSavedSubtitles = null,
+    string? SaveSubtitleLanguages = null);
 
 internal sealed record ExcludeRequest(int MediaFileId, string? Reason);
 
@@ -752,7 +757,10 @@ internal sealed record LibraryDto(
     bool TrimSilenceWithoutConverting,
     double? MinimumTrackRemovalSavingPercent,
     long? MinimumTrackRemovalSavingBytes,
-    int? KeyframeIntervalSeconds)
+    int? KeyframeIntervalSeconds,
+    bool SaveSubtitleFiles,
+    bool RemoveSavedSubtitles,
+    string? SaveSubtitleLanguages)
 {
     public static LibraryDto From(Library library, int fileCount) => new(
         library.Id,
@@ -853,7 +861,10 @@ internal sealed record LibraryDto(
         library.TrimSilenceWithoutConverting,
         library.MinimumTrackRemovalSavingPercent,
         library.MinimumTrackRemovalSavingBytes,
-        library.KeyframeIntervalSeconds);
+        library.KeyframeIntervalSeconds,
+        library.SaveSubtitleFiles,
+        library.RemoveSavedSubtitles,
+        library.SaveSubtitleLanguages);
 
     private static string? NormaliseEncoderPreset(string? value) =>
         EncoderPresetPolicy.TryNormaliseSelection(value, out var normalised)

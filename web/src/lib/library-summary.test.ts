@@ -158,6 +158,19 @@ test('keeping some languages says tracks are removed and tags the line', () => {
   assert.deepEqual(line('audio').tags, [])
 })
 
+test('saving subtitles as files says whether they stay in the video', () => {
+  const saved = line('audio', { saveSubtitleFiles: true, saveSubtitleLanguages: 'eng' })
+  assert.match(saved.text, /Keeps every subtitle\. Saves text subtitles as files next to the video\. Only ENG subtitles are saved\./)
+  assert.deepEqual(saved.tags, [])
+
+  const moved = line('audio', { saveSubtitleFiles: true, removeSavedSubtitles: true })
+  assert.doesNotMatch(moved.text, /Keeps every subtitle/)
+  assert.match(moved.text, /Moves text subtitles out of the video into files next to it\./)
+  assert.deepEqual(moved.tags, [{ tone: 'warn', text: 'Removes tracks' }])
+  assert.doesNotMatch(line('video', { ruleProfile: 'TrackCleanup', saveSubtitleFiles: true, removeSavedSubtitles: true }).text, /every file is skipped/)
+  assert.match(line('video', { ruleProfile: 'TrackCleanup', saveSubtitleFiles: true }).text, /every file is skipped/)
+})
+
 test('copied audio and a stereo mix-down are said plainly', () => {
   assert.match(line('audio', { videoAudioCodec: 'copy' }).text, /^Audio is left untouched\./)
   assert.match(line('audio', { downmixToStereo: true }).text, /Mixes surround down to stereo\./)

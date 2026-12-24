@@ -105,6 +105,32 @@ public sealed class RemoteDeliveryVerificationAccelerationTests(AdminTokenAuthEn
     }
 
     [PosixFact]
+    public async Task Verifying_records_the_subtitle_files_owed_and_writes_none_into_the_library()
+    {
+        var (jobId, attempt, source, _) = await SeedDeliveredJobAsync([new SubtitleFile(0, ".en", "srt", false)]);
+        var ffprobe = Tool("ffprobe",
+            "import sys\n" +
+            "args = sys.argv[1:]\n" +
+            "if '-count_frames' in args:\n" +
+            "    print('240')\n" +
+            "elif 'packet=pts_time,dts_time,duration_time' in args:\n" +
+            "    print('0.000,0.000,0.041667\\n9.958333,9.958333,0.041667')\n" +
+            "else:\n" +
+            "    print('{\"streams\":[{\"codec_type\":\"video\",\"codec_name\":\"hevc\",\"profile\":\"Main\",\"width\":1280,\"height\":720,\"pix_fmt\":\"yuv420p\",\"duration\":\"10.0\"}],\"format\":{\"duration\":\"10.0\",\"format_name\":\"matroska,webm\"}}')\n");
+        var ffmpeg = Tool("ffmpeg", "print('frame=240\\nout_time=00:00:10.000000\\nprogress=end')\n");
+        using var dispatcher = ActivatorUtilities.CreateInstance<QueueDispatcher>(api.Services, BuildVerificationService(ffprobe, ffmpeg));
+
+        await dispatcher.VerifyDeliveredAsync(jobId, attempt, CancellationToken.None);
+
+        using var scope = api.Services.CreateScope();
+        var job = await scope.ServiceProvider.GetRequiredService<OptimisarrDbContext>().Jobs.AsNoTracking().SingleAsync(item => item.Id == jobId);
+        Assert.Equal(JobStatus.ReadyToReplace, job.Status);
+        var plan = JsonSerializer.Deserialize<SubtitleFilePlan>(job.SubtitleFilePlanJson!)!;
+        Assert.Equal(new SubtitleFile(0, ".en", "srt", false), Assert.Single(plan.Files));
+        Assert.Equal([source], Directory.GetFiles(Path.GetDirectoryName(source)!));
+    }
+
+    [PosixFact]
     public async Task Remote_worker_delivery_still_requeues_for_software_decode_when_hardware_decode_corrupted_output()
     {
         var (jobId, attempt, _, _) = await SeedDeliveredJobAsync();
@@ -139,7 +165,8 @@ public sealed class RemoteDeliveryVerificationAccelerationTests(AdminTokenAuthEn
             new ImageMetadataService(ffmpeg),
             new TranscodeOptions(ffmpeg));
 
-    private async Task<(int JobId, int Attempt, string Source, string Candidate)> SeedDeliveredJobAsync()
+    private async Task<(int JobId, int Attempt, string Source, string Candidate)> SeedDeliveredJobAsync(
+        IReadOnlyList<SubtitleFile>? subtitles = null)
     {
         var libraryDir = Path.Combine(api.LibraryDirectory, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(libraryDir);
@@ -198,7 +225,7 @@ public sealed class RemoteDeliveryVerificationAccelerationTests(AdminTokenAuthEn
         db.MediaFiles.Add(media);
         await db.SaveChangesAsync();
 
-        var spec = new TranscodeSpec(source, candidate, "hevc", 23, "medium", false);
+        var spec = new TranscodeSpec(source, candidate, "hevc", 23, "medium", false) { SubtitleFiles = subtitles };
         var policy = VerificationPolicy.Default with
         {
             QualityGateEnabled = false,

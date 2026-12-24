@@ -56,6 +56,12 @@ public sealed class Replacement
     public string? OriginalSha256 { get; set; }
     public string? OutputSha256 { get; set; }
 
+    /// <summary>
+    /// The subtitle files this replacement places beside the video, with their content identity.
+    /// Recorded before any of them gets its name, so recovery and rollback can remove exactly those.
+    /// </summary>
+    public string? SubtitleFilesJson { get; set; }
+
     public long OriginalSizeBytes { get; set; }
 
     public long NewSizeBytes { get; set; }

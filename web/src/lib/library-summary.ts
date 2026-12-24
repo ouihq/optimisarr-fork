@@ -209,6 +209,8 @@ function filesLine(library: SaveLibrary, { m, locale, preset, counts }: SummaryC
   }
 }
 
+const movesSubtitles = (library: SaveLibrary) => !!library.saveSubtitleFiles && !!library.removeSavedSubtitles
+
 function videoLine(library: SaveLibrary, { m, locale, preset, upscalingOn }: SummaryContext): SummaryLine {
   const s = m.librarySummary
   const tags: SummaryTag[] = []
@@ -217,7 +219,7 @@ function videoLine(library: SaveLibrary, { m, locale, preset, upscalingOn }: Sum
 
   if (library.ruleProfile === 'TrackCleanup') {
     sentences.push(s.video_track_cleanup)
-    if (!library.keepAudioLanguages?.trim() && !library.keepSubtitleLanguages?.trim()) sentences.push(s.video_track_cleanup_noop)
+    if (!library.keepAudioLanguages?.trim() && !library.keepSubtitleLanguages?.trim() && !movesSubtitles(library)) sentences.push(s.video_track_cleanup_noop)
     const minimum = trackSavingMinimum(library, locale)
     if (minimum) sentences.push(fill(s.video_track_saving, { minimum }))
   } else if (library.ruleProfile === 'RemuxCleanup' && encodesVideo(library)) {
@@ -302,8 +304,14 @@ function audioLine(library: SaveLibrary, { m, locale, preset }: SummaryContext):
     const kept = commaList(library.keepAudioLanguages)
     const subtitles = commaList(library.keepSubtitleLanguages)
     sentences.push(kept.length > 0 ? fill(s.audio_langs_only, { langs: list(locale, kept.map((code) => code.toUpperCase())) }) : s.audio_langs_all)
-    sentences.push(subtitles.length > 0 ? fill(s.subs_only, { langs: list(locale, subtitles.map((code) => code.toUpperCase())) }) : s.subs_all)
-    if (kept.length > 0 || subtitles.length > 0) tags.push({ tone: 'warn', text: s.tag_removes_tracks })
+    if (subtitles.length > 0) sentences.push(fill(s.subs_only, { langs: list(locale, subtitles.map((code) => code.toUpperCase())) }))
+    else if (!movesSubtitles(library)) sentences.push(s.subs_all)
+    if (library.saveSubtitleFiles) {
+      const saved = commaList(library.saveSubtitleLanguages ?? null)
+      sentences.push(movesSubtitles(library) ? s.subs_moved : s.subs_saved)
+      if (saved.length > 0) sentences.push(fill(s.subs_saved_only, { langs: list(locale, saved.map((code) => code.toUpperCase())) }))
+    }
+    if (kept.length > 0 || subtitles.length > 0 || movesSubtitles(library)) tags.push({ tone: 'warn', text: s.tag_removes_tracks })
   }
   if (isAudioLibrary(library.mediaType)) {
     const codec = codecName(library.audioTargetCodec ?? preset?.audioTargetCodec ?? 'aac')

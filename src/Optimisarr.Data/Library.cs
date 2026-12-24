@@ -269,6 +269,22 @@ public sealed class Library
     public string? KeepSubtitleLanguages { get; set; }
 
     /// <summary>
+    /// When true, a video job saves its text subtitle tracks as files beside the video. Defaults to false.
+    /// </summary>
+    public bool SaveSubtitleFiles { get; set; }
+
+    /// <summary>
+    /// When true as well as <see cref="SaveSubtitleFiles"/>, the saved tracks are removed from the video.
+    /// </summary>
+    public bool RemoveSavedSubtitles { get; set; }
+
+    /// <summary>
+    /// Comma-separated ISO 639 codes of the subtitle languages saved as files. Null saves every text
+    /// track, including those whose language is unknown.
+    /// </summary>
+    public string? SaveSubtitleLanguages { get; set; }
+
+    /// <summary>
     /// The smallest saving, as a percentage of the file, for which a job that only removes tracks
     /// rewrites the file. Null (the default) sets no minimum. See
     /// <c>RuleSettings.MinimumTrackRemovalSavingPercent</c>.

@@ -79,6 +79,8 @@ public sealed partial class QueueDispatcher
                 "Super-resolution needs the source's picture dimensions, which the probe does not report. Re-probe the file and retry.");
         return work with
         {
+            // The upscaled encode never applies the input shift, so neither may the saved subtitles.
+            Spec = work.Spec with { InputTimestampOffsetSeconds = 0 },
             VerificationPolicy = SuperResolutionPolicy.ForUpscaledCandidate(work.VerificationPolicy, qualityCheck),
             // The encoder copies audio untouched, so nothing is re-encoded, downmixed or filtered,
             // and no soundtrack bitrate search runs.

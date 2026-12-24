@@ -59,6 +59,12 @@ public sealed record MediaProperties(
     /// </summary>
     public IReadOnlyList<long?>? AudioTrackBytes { get; init; }
 
+    /// <summary>
+    /// Each subtitle track's codec, in the same order as <see cref="SubtitleLanguages"/>. Null when the
+    /// probe predates it, so no track is known to be one that can be saved as a file.
+    /// </summary>
+    public IReadOnlyList<string?>? SubtitleCodecs { get; init; }
+
     /// <summary>Each subtitle track's size in bytes, as <see cref="AudioTrackBytes"/>.</summary>
     public IReadOnlyList<long?>? SubtitleTrackBytes { get; init; }
 }

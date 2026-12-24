@@ -348,15 +348,18 @@ public static class CandidateEvaluator
             var audioRemovals = media.AudioLanguages is null
                 ? (IReadOnlyList<int>)Array.Empty<int>()
                 : Queue.AudioTrackSelection.SelectRemovals(media.AudioLanguages, rules.KeepAudioLanguages);
-            var subtitleRemovals = media.SubtitleLanguages is null
-                ? (IReadOnlyList<int>)Array.Empty<int>()
-                : Queue.SubtitleTrackSelection.SelectRemovals(media.SubtitleLanguages, rules.KeepSubtitleLanguages);
+            var subtitleRemovals = SubtitleFiles.Removals(media.SubtitleLanguages, media.SubtitleCodecs, rules);
+            // Saving alone changes nothing in the video, so it never makes a file worth rewriting.
+            var removesSaved = rules.SaveSubtitleFiles && rules.RemoveSavedSubtitles;
+            var formatsUnknown = removesSaved && media.SubtitleTrackCount > 0 && media.SubtitleCodecs is null;
+            const string formatsUnknownReason =
+                "Subtitle formats not captured yet — re-probe the file to see which subtitles can be saved as files";
 
             // Track cleanup: the only work this profile does is removing unwanted tracks,
             // so eligibility is exactly "is there anything to remove".
             if (rules.TargetContainer is null)
             {
-                if (rules.KeepAudioLanguages.Count == 0 && rules.KeepSubtitleLanguages.Count == 0)
+                if (rules.KeepAudioLanguages.Count == 0 && rules.KeepSubtitleLanguages.Count == 0 && !removesSaved)
                 {
                     return CandidateDecision.Skipped(
                         "No kept audio or subtitle languages configured — nothing to remove");
@@ -367,12 +370,19 @@ public static class CandidateEvaluator
                     return copyRefusal ?? RemovalDecision(media, rules, audioRemovals, subtitleRemovals);
                 }
 
+                if (formatsUnknown)
+                {
+                    return CandidateDecision.Skipped(formatsUnknownReason);
+                }
+
                 var languagesUnknown =
                     (rules.KeepAudioLanguages.Count > 0 && media.AudioLanguages is null)
                     || (rules.KeepSubtitleLanguages.Count > 0 && media.SubtitleLanguages is null);
                 return CandidateDecision.Skipped(languagesUnknown
                     ? "Track languages not captured yet — re-probe the file to evaluate the kept-languages rule"
-                    : "No removable tracks (all tracks match the kept languages or are unknown)");
+                    : removesSaved
+                        ? "No removable tracks (no text subtitles to save as files, and all tracks match the kept languages or are unknown)"
+                        : "No removable tracks (all tracks match the kept languages or are unknown)");
             }
 
             var targetContainer = Queue.OutputContainer.For(rules.TargetContainer, media.RelativePath)!;
@@ -399,7 +409,7 @@ public static class CandidateEvaluator
             // stripping them (a stream copy, no re-encode) is part of this profile's cleanup.
             return audioRemovals.Count + subtitleRemovals.Count > 0
                 ? copyRefusal ?? RemovalDecision(media, rules, audioRemovals, subtitleRemovals)
-                : CandidateDecision.Skipped($"Already in the target container ({targetContainer})");
+                : CandidateDecision.Skipped(formatsUnknown ? formatsUnknownReason : $"Already in the target container ({targetContainer})");
         }
 
         if (string.Equals(media.VideoCodec, rules.TargetVideoCodec, StringComparison.OrdinalIgnoreCase))
@@ -466,7 +476,7 @@ public static class CandidateEvaluator
     private static CandidateDecision RemovalDecision(
         MediaProperties media, RuleSettings rules, IReadOnlyList<int> audioRemovals, IReadOnlyList<int> subtitleRemovals)
     {
-        var reason = RemovalReason(media, audioRemovals, subtitleRemovals);
+        var reason = RemovalReason(media, rules, audioRemovals, subtitleRemovals);
         var minimum = TrackSavingMinimum.Of(rules);
         if (!minimum.IsSet || !OnlyRemovesTracks(media, rules))
         {
@@ -482,8 +492,10 @@ public static class CandidateEvaluator
     // Names the languages being removed, not just counts, so the inventory and the
     // queue answer "why is this file here?" at a glance.
     private static string RemovalReason(
-        MediaProperties media, IReadOnlyList<int> audioRemovals, IReadOnlyList<int> subtitleRemovals)
+        MediaProperties media, RuleSettings rules, IReadOnlyList<int> audioRemovals, IReadOnlyList<int> subtitleRemovals)
     {
+        var saved = rules.RemoveSavedSubtitles ? SubtitleFiles.SavedTracks(media.SubtitleLanguages, media.SubtitleCodecs, rules) : [];
+        subtitleRemovals = subtitleRemovals.Except(saved).ToArray();
         var parts = new List<string>(2);
         if (audioRemovals.Count > 0)
         {
@@ -494,7 +506,9 @@ public static class CandidateEvaluator
             parts.Add(DescribeRemovals("subtitle", media.SubtitleLanguages!, subtitleRemovals));
         }
 
-        return $"Remove {string.Join(" + ", parts)} not in the kept languages";
+        var removed = parts.Count > 0 ? $"Remove {string.Join(" + ", parts)} not in the kept languages" : null;
+        var moved = saved.Count > 0 ? $"Move {DescribeRemovals("subtitle", media.SubtitleLanguages!, saved)} to files" : null;
+        return string.Join("; ", new[] { removed, moved }.Where(part => part is not null));
     }
 
     private static string DescribeRemovals(string kind, IReadOnlyList<string?> languages, IReadOnlyList<int> removals) =>

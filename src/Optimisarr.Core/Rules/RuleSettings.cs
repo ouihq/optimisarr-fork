@@ -226,6 +226,24 @@ public sealed record RuleSettings
     public IReadOnlyList<string> KeepSubtitleLanguages { get; init; } = Array.Empty<string>();
 
     /// <summary>
+    /// When <c>true</c>, a video job also saves its text subtitle tracks as files beside the video.
+    /// Off by default. See <see cref="Queue.SubtitleFiles"/>.
+    /// </summary>
+    public bool SaveSubtitleFiles { get; init; }
+
+    /// <summary>
+    /// When <c>true</c> as well as <see cref="SaveSubtitleFiles"/>, the saved tracks are left out of the
+    /// new video. The original is replaced only once every file is in place.
+    /// </summary>
+    public bool RemoveSavedSubtitles { get; init; }
+
+    /// <summary>
+    /// The languages <see cref="SaveSubtitleFiles"/> saves (ISO 639 codes). Empty (the default) saves
+    /// every text track, including those whose language is unknown.
+    /// </summary>
+    public IReadOnlyList<string> SaveSubtitleLanguages { get; init; } = Array.Empty<string>();
+
+    /// <summary>
     /// When set, a file whose only change would be removing tracks — track cleanup, or a remux
     /// clean-up of a file already in its target container — is rewritten only if the removed tracks
     /// are at least this percentage of the file. Rewriting a 60 GB film to drop a 100 MB commentary
