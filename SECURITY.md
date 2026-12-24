@@ -24,6 +24,8 @@ interface: bind it only where you intend to use it, restrict firewall/VPN access
 and prefer a dedicated authenticated hostname when publishing through a reverse
 proxy.
 
-Configuration exports contain provider tokens/API keys in plain text so a backup
-can restore working integrations. Store exported JSON with the same care as
-`/config/optimisarr.db`, and do not commit or share it.
+Configuration exports leave out tokens, API keys and Discord targets unless you
+ask for them. An export that includes them holds them in plain text so it can
+restore working integrations: store it with the same care as
+`/config/optimisarr.db`, and do not commit or share it. Either kind keeps other
+URLs as entered, which may themselves contain a credential.

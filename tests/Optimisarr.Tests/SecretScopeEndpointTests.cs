@@ -46,6 +46,10 @@ public sealed class SecretScopeEndpointTests(AdminTokenAuthEndpointTests.Tokened
             (await client.PutAsJsonAsync($"{route}/{id}", Body("http://secret-scope:1000/path", null))).EnsureSuccessStatusCode();
             (await client.PutAsJsonAsync($"{route}/{id}", Body("http://elsewhere:1000", "new-one"))).EnsureSuccessStatusCode();
 
+            // The export leaves the secret out unless it is asked for.
+            var redacted = await client.GetStringAsync("/api/settings/export");
+            Assert.DoesNotContain("new-one", redacted);
+            Assert.Contains("new-one", await client.GetStringAsync("/api/settings/export?includeSecrets=true"));
         }
         finally
         {

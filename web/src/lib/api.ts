@@ -492,6 +492,7 @@ export type ConfigImportResult = {
   arrConnectionsCreated: number
   arrConnectionsUpdated: number
   settingsApplied: number
+  missingSecrets?: string[] | null
 }
 
 // Only the settings the server actually repeats in /api/queue/status; the rest live in /api/settings.
@@ -1700,7 +1701,8 @@ export const api = {
   queueStatus: () => request<QueueStatus>('/api/queue/status'),
   pauseQueue: () => request<QueueStatus>('/api/queue/pause', { method: 'POST' }),
   resumeQueue: () => request<QueueStatus>('/api/queue/resume', { method: 'POST' }),
-  exportSettings: () => request<ConfigSnapshot>('/api/settings/export'),
+  exportSettings: (includeSecrets: boolean) =>
+    request<ConfigSnapshot>(`/api/settings/export${includeSecrets ? '?includeSecrets=true' : ''}`),
   importSettings: (snapshot: ConfigSnapshot) =>
     request<ConfigImportResult>('/api/settings/import', { method: 'POST', body: JSON.stringify(snapshot) }),
 

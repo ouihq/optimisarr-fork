@@ -923,17 +923,18 @@ let settings = $state<Settings>({
     return Math.min(100, Math.max(0, Number(value) || 0))
   }
 
-  // Backup & restore: export/import configuration including provider secrets.
+  // Backup & restore: provider secrets are exported only when the box is ticked.
   let importing = $state(false)
   let backupError = $state<string | null>(null)
   let backupMessage = $state<string | null>(null)
+  let includeSecrets = $state(false)
   let fileInput = $state<HTMLInputElement>()
 
   async function exportConfig() {
     backupError = null
     backupMessage = null
     try {
-      const snapshot = await api.exportSettings()
+      const snapshot = await api.exportSettings(includeSecrets)
       const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
@@ -941,7 +942,7 @@ let settings = $state<Settings>({
       link.download = `optimisarr-config-${new Date().toISOString().slice(0, 10)}.json`
       link.click()
       URL.revokeObjectURL(url)
-      backupMessage = i18n.m.settings.export_done
+      backupMessage = includeSecrets ? i18n.m.settings.export_done : i18n.m.settings.export_done_no_secrets
     } catch (err) {
       backupError = err instanceof Error ? err.message : i18n.m.settings.error_export
     }
@@ -966,6 +967,9 @@ let settings = $state<Settings>({
         arrs: result.arrConnectionsCreated + result.arrConnectionsUpdated,
         settings: result.settingsApplied,
       })
+      if (result.missingSecrets?.length) {
+        backupMessage += ` ${tr(i18n.m.settings.import_missing_secrets, { names: result.missingSecrets.join(', ') })}`
+      }
       await load()
       await loadWatchers()
       await loadTargets()
@@ -1860,6 +1864,11 @@ let settings = $state<Settings>({
     {#if backupMessage}
       <div class="callout tone-ok mb-3">{backupMessage}</div>
     {/if}
+
+    <label class="mb-3 flex items-start gap-2 text-sm text-ink-2">
+      <input type="checkbox" class="mt-1" bind:checked={includeSecrets} />
+      <span>{i18n.m.settings.export_include_secrets}</span>
+    </label>
 
     <div class="flex flex-wrap items-center gap-3">
       <button class="btn" onclick={exportConfig}>{i18n.m.settings.export_config}</button>

@@ -12298,6 +12298,16 @@
     "/api/settings/export": {
       "get": {
         "operationId": "ExportSettings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "includeSecrets",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"

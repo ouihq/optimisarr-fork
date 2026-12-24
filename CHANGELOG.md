@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Behaviour change: configuration exports now leave out secrets by default.** Tokens, API keys and Discord targets are no longer in the file, so existing automated backups that call `GET /api/settings/export` now produce a backup that cannot restore them. To keep them, call `GET /api/settings/export?includeSecrets=true`, or tick **Include tokens and API keys** in **Settings**. An import now names the enabled connections left without their token or key. No migration.
+
 - Changing the scheme, host or port of a media server, notification target or Sonarr/Radarr connection now requires entering its token or key again, so a saved secret is never sent to a different server. No migration.
 
 - The database and its `-wal`/`-shm` files are now readable and writable by their owner only, on startup and when first created. Other accounts in the `PGID` group can no longer read them. No migration.

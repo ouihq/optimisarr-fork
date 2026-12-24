@@ -200,5 +200,8 @@ Telegram's official [BotFather guide](https://core.telegram.org/bots/features#bo
 
 ## Backup warning
 
-Exported configuration includes provider secrets so it can restore a working
-setup. Treat the JSON file as sensitive material and never commit or share it.
+**Exports now leave out secrets by default, which changes existing automated
+backups**: scripts need `?includeSecrets=true` to keep them. By default the export leaves out tokens, API keys and Discord targets. Tick
+**Include tokens and API keys** for a file that can restore a working setup on
+its own, and treat it as sensitive material: never commit or share it. Other
+URLs are written as entered, so check them before sharing either file.

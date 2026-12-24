@@ -87,7 +87,7 @@ boundary:
 - Approval and retention purge remove rollback ability.
 - Quarantine is not a backup.
 - Dry-run blocks replacement and purge, not scan/probe/transcode/verify.
-- Configuration exports contain provider secrets.
+- Configuration exports contain provider secrets only when asked for; such a file is sensitive.
 - The UI/API are administrative surfaces and need an authenticated reverse
   proxy if exposed remotely.
 
