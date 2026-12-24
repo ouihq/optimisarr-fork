@@ -1,3 +1,4 @@
+using Optimisarr.Core.Library;
 using System.Globalization;
 using Optimisarr.Core.Queue;
 
@@ -28,10 +29,8 @@ public static class SuperResolutionCommandBuilder
         {
             "-hide_banner", "-nostdin", "-loglevel", "error",
             "-threads", threads.ToString(CultureInfo.InvariantCulture),
-            "-i", inputPath,
-            "-map", "0:v:0",
-            "-fps_mode", "passthrough",
         };
+        args.AddRange([.. MediaProbeService.InputRestrictions(inputPath), "-i", inputPath, "-map", "0:v:0", "-fps_mode", "passthrough"]);
         // Convert to RGB with the source's own matrix and range, which the encoder reverses. The
         // engine reads 8-bit pictures; error diffusion carries a deeper source's gradients into
         // them without the banding a plain truncation would add.
@@ -79,7 +78,7 @@ public static class SuperResolutionCommandBuilder
         var copiesSource = !spec.VideoOnly;
         if (copiesSource)
         {
-            args.AddRange(["-i", spec.InputPath]);
+            args.AddRange([.. MediaProbeService.InputRestrictions(spec.InputPath), "-i", spec.InputPath]);
             // The pictures carry no global metadata or chapters; the source does.
             args.AddRange(["-map_metadata", "1", "-map_chapters", "1"]);
         }
@@ -157,7 +156,7 @@ public static class SuperResolutionCommandBuilder
     public static IReadOnlyList<string> BuildAttachmentRemux(string videoPassPath, string sourcePath, string outputPath) =>
     [
         "-hide_banner", "-nostdin", "-y",
-        "-i", videoPassPath, "-i", sourcePath,
+        "-i", videoPassPath, .. MediaProbeService.InputRestrictions(sourcePath), "-i", sourcePath,
         "-map", "0", "-map", "1:t?", "-map_metadata", "0", "-map_chapters", "0",
         "-c", "copy", outputPath,
     ];

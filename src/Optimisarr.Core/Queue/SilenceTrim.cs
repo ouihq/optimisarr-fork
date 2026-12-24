@@ -1,3 +1,4 @@
+using Optimisarr.Core.Library;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -128,6 +129,7 @@ public static class SilenceDetectCommandBuilder
     [
         // The progress report says how far the pass really decoded; see SilenceMeasurement.
         "-hide_banner", "-nostats", "-nostdin", "-progress", "pipe:2",
+        .. MediaProbeService.InputRestrictions(inputPath),
         "-i", inputPath,
         "-map", "0:a:0",
         "-af", string.Create(CultureInfo.InvariantCulture, $"silencedetect=noise={thresholdDb:0.##}dB:d={minimumSeconds:0.###}"),

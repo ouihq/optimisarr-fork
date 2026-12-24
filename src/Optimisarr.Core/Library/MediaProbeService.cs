@@ -156,6 +156,16 @@ public sealed class MediaProbeService : IMediaProbeService
         "wav,flac,mp3,aac,ogg,aiff,ape,wv,dsf,iff," +
         "image2,png_pipe,jpeg_pipe,webp_pipe,gif,bmp_pipe,tiff_pipe,jpegxl_pipe,jpegxl_anim";
 
+    /// <summary>
+    /// Input options for ffmpeg/ffprobe opening a media file: the same protocols and demuxers as
+    /// probing, so a disguised playlist cannot make them read other files or the network. A portable
+    /// worker command gets none: sidecars refuse options outside their contract.
+    /// </summary>
+    public static IReadOnlyList<string> InputRestrictions(string input, string protocol = "file") =>
+        input.StartsWith("{{", StringComparison.Ordinal)
+            ? []
+            : ["-protocol_whitelist", protocol, "-format_whitelist", LocalMediaFormats];
+
     /// <summary>The exact ffprobe argument list for one inventory probe.</summary>
     public static IReadOnlyList<string> ProbeArguments(string path) =>
     [

@@ -1,3 +1,4 @@
+using Optimisarr.Core.Library;
 namespace Optimisarr.Core.Verification;
 
 public sealed record ImageQualityMeasurementContext(
@@ -42,8 +43,8 @@ public static class ImageQualityCommandBuilder
         [
             "-nostdin",
             "-v", "error",
-            "-i", distortedPath,
-            "-i", referencePath,
+            .. MediaProbeService.InputRestrictions(distortedPath), "-i", distortedPath,
+            .. MediaProbeService.InputRestrictions(referencePath), "-i", referencePath,
             "-lavfi", filter,
             "-f", "null",
             "-"

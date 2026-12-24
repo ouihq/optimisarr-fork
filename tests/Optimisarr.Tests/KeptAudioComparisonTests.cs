@@ -63,17 +63,17 @@ public sealed class KeptAudioComparisonTests
     {
         var trim = new AudioTrimPlan(121_275, 584_325, 44_100, 16, -60);
 
-        Assert.Equal(["-hide_banner", "-nostdin", "-v", "error", "-i", "/music/a b.flac", "-map", "0:a:0",
+        Assert.Equal(["-hide_banner", "-nostdin", "-v", "error", .. Optimisarr.Core.Library.MediaProbeService.InputRestrictions("/music/a b.flac"), "-i", "/music/a b.flac", "-map", "0:a:0",
             "-af", "atrim=start_sample=121275:end_sample=584325,asetpts=PTS-STARTPTS",
             "-c:a", "pcm_f64le", "-f", "hash", "-hash", "sha256", "-"], KeptAudioCommandBuilder.DecodedDigest("/music/a b.flac", trim));
-        Assert.Equal(["-hide_banner", "-nostdin", "-v", "error", "-i", "/work/a b.flac", "-map", "0:a:0",
+        Assert.Equal(["-hide_banner", "-nostdin", "-v", "error", .. Optimisarr.Core.Library.MediaProbeService.InputRestrictions("/work/a b.flac"), "-i", "/work/a b.flac", "-map", "0:a:0",
             "-c:a", "pcm_f64le", "-f", "hash", "-hash", "sha256", "-"], KeptAudioCommandBuilder.DecodedDigest("/work/a b.flac", null));
     }
 
     [Fact]
     public void Packets_are_hashed_as_they_are_stored_without_decoding()
     {
-        Assert.Equal(["-hide_banner", "-nostdin", "-v", "error", "-i", "/music/a.mp3", "-map", "0:a:0",
+        Assert.Equal(["-hide_banner", "-nostdin", "-v", "error", .. Optimisarr.Core.Library.MediaProbeService.InputRestrictions("/music/a.mp3"), "-i", "/music/a.mp3", "-map", "0:a:0",
             "-c", "copy", "-f", "framehash", "-hash", "sha256", "-"], KeptAudioCommandBuilder.PacketDigests("/music/a.mp3"));
     }
 }

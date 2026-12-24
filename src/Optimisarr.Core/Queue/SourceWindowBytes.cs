@@ -1,3 +1,4 @@
+using Optimisarr.Core.Library;
 using Optimisarr.Core.Tools;
 using System.Diagnostics;
 using System.Globalization;
@@ -203,6 +204,8 @@ public sealed class SourceWindowBytesProbe(string? ffprobeCommand = null) : ISou
             CreateNoWindow = true
         };
 
+        var at = 2; // after "-v error"
+        foreach (var argument in MediaProbeService.InputRestrictions(path)) process.StartInfo.ArgumentList.Insert(at++, argument);
         using var trace = ToolTrace.Start(process.StartInfo);
         try
         {

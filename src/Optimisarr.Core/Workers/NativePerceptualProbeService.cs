@@ -162,7 +162,10 @@ public sealed class NativePerceptualProbeService
     {
         var suffix = Path.GetExtension(output);
         var args = portable.Select(arg => arg == WorkerProtocol.InputPlaceholder ? source
-            : arg == WorkerProtocol.OutputPlaceholder + suffix || arg == RemoteQualityContract.ReferencePlaceholder ? output : arg).ToArray();
+            : arg == WorkerProtocol.OutputPlaceholder + suffix || arg == RemoteQualityContract.ReferencePlaceholder ? output : arg).ToList();
+        // The portable command carries no input options, so they are added now the path is known.
+        var input = portable.ToList().IndexOf(WorkerProtocol.InputPlaceholder);
+        if (input > 0) args.InsertRange(input - 1, Library.MediaProbeService.InputRestrictions(source));
         if (await _operations.Encode(args, output, maximum, token) is { } error) throw new InvalidOperationException(error);
         Length(output, maximum);
     }

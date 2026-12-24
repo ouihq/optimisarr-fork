@@ -1,3 +1,4 @@
+using Optimisarr.Core.Library;
 using Optimisarr.Core.Tools;
 
 namespace Optimisarr.Core.Queue;
@@ -15,7 +16,7 @@ public sealed class SourceTimestampFacts(string ffprobeCommand = "ffprobe")
 {
     public static IReadOnlyList<string> Arguments(string path) =>
     [
-        "-v", "error", "-read_intervals", "%+#256",
+        "-v", "error", .. MediaProbeService.InputRestrictions(path), "-read_intervals", "%+#256",
         "-show_entries", "stream=index,codec_type:packet=codec_type,stream_index,pts,dts", "-of", "csv=p=1", path
     ];
 

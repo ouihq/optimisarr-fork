@@ -1,3 +1,4 @@
+using Optimisarr.Core.Library;
 using Optimisarr.Core.Tools;
 using System.Globalization;
 
@@ -29,12 +30,12 @@ public sealed class InputTimestampOffset(string ffprobeCommand = "ffprobe")
         generatedPresentationTimes
             ?
             [
-                "-v", "error", "-fflags", "+genpts", "-select_streams", "V:0", "-read_intervals", "%+#128",
+                "-v", "error", .. MediaProbeService.InputRestrictions(path), "-fflags", "+genpts", "-select_streams", "V:0", "-read_intervals", "%+#128",
                 "-show_entries", "packet=pts_time", "-of", "csv=p=0", path
             ]
             :
             [
-                "-v", "error", "-select_streams", "V:0", "-read_intervals", "%+#128", "-show_frames",
+                "-v", "error", .. MediaProbeService.InputRestrictions(path), "-select_streams", "V:0", "-read_intervals", "%+#128", "-show_frames",
                 "-show_entries", "frame=best_effort_timestamp_time", "-of", "csv=p=0", path
             ];
 

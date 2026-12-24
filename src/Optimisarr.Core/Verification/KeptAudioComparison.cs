@@ -95,7 +95,7 @@ public static class KeptAudioCommandBuilder
     /// </summary>
     public static IReadOnlyList<string> DecodedDigest(string inputPath, AudioTrimPlan? window)
     {
-        var args = new List<string> { "-hide_banner", "-nostdin", "-v", "error", "-i", inputPath, "-map", "0:a:0" };
+        List<string> args = ["-hide_banner", "-nostdin", "-v", "error", .. MediaProbeService.InputRestrictions(inputPath), "-i", inputPath, "-map", "0:a:0"];
         if (window is not null)
         {
             args.Add("-af");
@@ -106,7 +106,7 @@ public static class KeptAudioCommandBuilder
     }
 
     public static IReadOnlyList<string> PacketDigests(string inputPath) =>
-        ["-hide_banner", "-nostdin", "-v", "error", "-i", inputPath, "-map", "0:a:0",
+        ["-hide_banner", "-nostdin", "-v", "error", .. MediaProbeService.InputRestrictions(inputPath), "-i", inputPath, "-map", "0:a:0",
             "-c", "copy", "-f", "framehash", "-hash", "sha256", "-"];
 }
 

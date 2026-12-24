@@ -44,7 +44,9 @@ public sealed class NativePerceptualProbeServiceTests : IDisposable
         Encode: (args, path, _, token) =>
         {
             token.ThrowIfCancellationRequested(); _calls.Add("encode");
-            Assert.Contains(Source, args); Assert.DoesNotContain(args, arg => arg.Contains("{{", StringComparison.Ordinal));
+            Assert.Contains(Source, args); Assert.Equal("-i", args[args.ToList().IndexOf(Source) - 1]);
+            Assert.True(args.ToList().IndexOf("-format_whitelist") is >= 0 and var at && at < args.ToList().IndexOf(Source));
+            Assert.DoesNotContain(args, arg => arg.Contains("{{", StringComparison.Ordinal));
             Assert.Contains("-n", args); Assert.Equal(path, args[^1]);
             File.WriteAllBytes(path, new byte[1000]); return Task.FromResult<string?>(null);
         },

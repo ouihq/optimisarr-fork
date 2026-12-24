@@ -256,7 +256,9 @@ public sealed class SuperResolutionCommandBuilderTests
         Assert.Equal(new[]
         {
             "-hide_banner", "-nostdin", "-y",
-            "-i", "/work/super-resolution/1-a/video.mkv", "-i", "/media/source.mkv",
+            "-i", "/work/super-resolution/1-a/video.mkv",
+            "-protocol_whitelist", "file", "-format_whitelist", args[args.ToList().IndexOf("-format_whitelist") + 1],
+            "-i", "/media/source.mkv",
             // Everything, metadata and chapters come from the video pass; only attachments from the source.
             "-map", "0", "-map", "1:t?", "-map_metadata", "0", "-map_chapters", "0",
             "-c", "copy", "/work/1/candidate.mkv",

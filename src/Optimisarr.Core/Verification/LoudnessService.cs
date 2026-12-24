@@ -1,3 +1,4 @@
+using Optimisarr.Core.Library;
 using Optimisarr.Core.Tools;
 using System.Diagnostics;
 
@@ -74,6 +75,8 @@ public sealed class LoudnessService(string? ffmpegCommand = null)
                 CreateNoWindow = true
             };
 
+            var at = process.StartInfo.ArgumentList.IndexOf("-i");
+            foreach (var argument in MediaProbeService.InputRestrictions(path)) process.StartInfo.ArgumentList.Insert(at++, argument);
             using var trace = ToolTrace.Start(process.StartInfo);
             process.Start();
 

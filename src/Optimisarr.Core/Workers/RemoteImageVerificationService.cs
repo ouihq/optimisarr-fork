@@ -1,3 +1,4 @@
+using Optimisarr.Core.Library;
 using System.Security.Cryptography;
 using Optimisarr.Core.Tools;
 using Optimisarr.Core.Verification;
@@ -67,7 +68,7 @@ public sealed class RemoteImageVerificationService(string ffmpeg, string ffprobe
 
     private async Task<string> ProbeAsync(string path, CancellationToken token)
     {
-        var result = await BoundedToolProcess.RunAsync(ffprobe, ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_stream_groups", path], token);
+        var result = await BoundedToolProcess.RunAsync(ffprobe, ["-v", "error", .. MediaProbeService.InputRestrictions(path), "-print_format", "json", "-show_format", "-show_streams", "-show_stream_groups", path], token);
         if (result.ExitCode != 0) throw new InvalidOperationException("Image probe failed: " + result.Error);
         return result.Output;
     }

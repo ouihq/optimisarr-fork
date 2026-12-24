@@ -1,3 +1,4 @@
+using Optimisarr.Core.Library;
 using System.Globalization;
 using Optimisarr.Core.Domain;
 using Optimisarr.Core.Verification;
@@ -32,7 +33,7 @@ public static class PerceptualSamplePlanner
         var outputSeek = window.StartSeconds - inputSeek;
         return ["-nostdin", "-hide_banner", "-nostats", "-v", "error", "-xerror", "-n", "-progress", "pipe:1",
             .. inputSeek == 0 ? Array.Empty<string>() : ["-ss", inputSeek.ToString(CultureInfo.InvariantCulture)],
-            "-i", source,
+            .. MediaProbeService.InputRestrictions(source), "-i", source,
             .. outputSeek == 0 ? Array.Empty<string>() : ["-ss", outputSeek.ToString(CultureInfo.InvariantCulture)],
             "-map", "0:a:0",
             "-t", window.DurationSeconds.ToString(CultureInfo.InvariantCulture), "-vn", "-sn", "-dn", "-map_metadata", "-1",
@@ -53,7 +54,7 @@ public static class PerceptualSamplePlanner
         var frames = (long)window.DurationSeconds * 48000;
         return ["-nostdin", "-hide_banner", "-nostats", "-v", "error", "-xerror", "-n", "-progress", "pipe:1",
             .. inputSeek == 0 ? Array.Empty<string>() : ["-ss", inputSeek.ToString(CultureInfo.InvariantCulture)],
-            "-i", source, "-map", $"0:a:{sourceAudioIndex}", "-vn", "-sn", "-dn", "-map_metadata", "-1",
+            .. MediaProbeService.InputRestrictions(source), "-i", source, "-map", $"0:a:{sourceAudioIndex}", "-vn", "-sn", "-dn", "-map_metadata", "-1",
             "-af", string.Create(CultureInfo.InvariantCulture,
                 $"aresample=48000,atrim=start_sample={first},asetpts=PTS-STARTPTS,apad,atrim=end_sample={frames}"),
             "-ar", "48000", .. downmixToStereo ? FfmpegCommandBuilder.StereoDownmixArguments : [], "-c:a", "pcm_f32le", "-f", "wav", output];

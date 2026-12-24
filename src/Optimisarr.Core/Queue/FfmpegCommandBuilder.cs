@@ -257,6 +257,7 @@ public static class FfmpegCommandBuilder
             args.Add(copySeek);
         }
 
+        args.AddRange(MediaProbeService.InputRestrictions(spec.InputPath));
         args.Add("-i");
         args.Add(spec.InputPath);
 

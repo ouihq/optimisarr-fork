@@ -263,7 +263,7 @@ public sealed partial class QueueDispatcher
                 CreateNoWindow = true,
             },
         };
-        foreach (var argument in new[] { "-v", "error", "-show_streams", "-show_format", "-of", "json", path })
+        foreach (var argument in (string[])["-v", "error", .. Core.Library.MediaProbeService.InputRestrictions(path), "-show_streams", "-show_format", "-of", "json", path])
         {
             process.StartInfo.ArgumentList.Add(argument);
         }

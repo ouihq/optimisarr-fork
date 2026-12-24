@@ -1,3 +1,4 @@
+using Optimisarr.Core.Library;
 using Optimisarr.Core.Tools;
 using System.Diagnostics;
 
@@ -74,8 +75,8 @@ public sealed class ImageComparisonReferenceService(string? ffmpegCommand = null
     public static IReadOnlyList<string> BuildArguments(
         string inputPath, string outputPath, int? tileGridGroupIndex = null) =>
         tileGridGroupIndex is { } groupIndex
-            ? ["-nostdin", "-hide_banner", "-y", "-i", inputPath, "-filter_complex", $"[0:g:{groupIndex}]null[outv]", "-map", "[outv]", "-frames:v", "1", "-c:v", "png", outputPath]
-            : ["-nostdin", "-hide_banner", "-y", "-i", inputPath, "-map", "0:v:0", "-frames:v", "1", "-c:v", "png", outputPath];
+            ? ["-nostdin", "-hide_banner", "-y", .. MediaProbeService.InputRestrictions(inputPath), "-i", inputPath, "-filter_complex", $"[0:g:{groupIndex}]null[outv]", "-map", "[outv]", "-frames:v", "1", "-c:v", "png", outputPath]
+            : ["-nostdin", "-hide_banner", "-y", .. MediaProbeService.InputRestrictions(inputPath), "-i", inputPath, "-map", "0:v:0", "-frames:v", "1", "-c:v", "png", outputPath];
 
     private static void KillQuietly(Process process)
     {

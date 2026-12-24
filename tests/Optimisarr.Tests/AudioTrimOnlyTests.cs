@@ -151,7 +151,7 @@ public sealed class AudioTrimOnlyTests
     {
         var args = FfmpegCommandBuilder.Build(Spec("Album/Track.flac", Flac, Trim));
 
-        Assert.Equal(["-y", "-progress", "pipe:1", "-nostats", "-i", "/music/Album/Track.flac",
+        Assert.Equal(["-y", "-progress", "pipe:1", "-nostats", .. Optimisarr.Core.Library.MediaProbeService.InputRestrictions("/music/Album/Track.flac"), "-i", "/music/Album/Track.flac",
             "-map_metadata", "0", "-map", "0:v?", "-c:v", "copy", "-map", "0:a", "-c:a", "flac", "-compression_level", "12",
             "-af", "atrim=start_sample=121275:end_sample=584325,asetpts=PTS-STARTPTS", "/work/Album/Track.flac"], args);
     }
@@ -161,7 +161,7 @@ public sealed class AudioTrimOnlyTests
     {
         var wav = FfmpegCommandBuilder.Build(Spec("Album/Track.wav", new(AudioTrimOnlyMethod.LosslessReencode, "pcm_s24le", "pcm_s24le"), Trim));
 
-        Assert.Equal(["-map_metadata", "0", "-map", "0:a", "-c:a", "pcm_s24le"], wav.Skip(6).Take(6));
+        Assert.Equal(["-map_metadata", "0", "-map", "0:a", "-c:a", "pcm_s24le"], wav.Skip(10).Take(6));
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public sealed class AudioTrimOnlyTests
         // The cover art is an APIC frame, so it comes back with the rest of the source's tag (#595).
         var args = FfmpegCommandBuilder.Build(Spec("Album/Track.mp3", Copy, AudioTrimOnly.ForStreamCopy(Trim)), optimisedMarker: "v1");
 
-        Assert.Equal(["-y", "-progress", "pipe:1", "-nostats", "-ss", "2.700000", "-i", "/music/Album/Track.mp3",
+        Assert.Equal(["-y", "-progress", "pipe:1", "-nostats", "-ss", "2.700000", .. Optimisarr.Core.Library.MediaProbeService.InputRestrictions("/music/Album/Track.mp3"), "-i", "/music/Album/Track.mp3",
             "-map_metadata", "-1", "-map", "0:a", "-c:a", "copy", "-id3v2_version", "0", "-write_id3v1", "0",
             "-t", "10.550000", "/work/Album/Track.mp3"], args);
         Assert.True(FfmpegCommandBuilder.WritesId3AfterEncode(Spec("Album/Track.mp3", Copy, Trim)));
@@ -188,7 +188,7 @@ public sealed class AudioTrimOnlyTests
 
         var args = FfmpegCommandBuilder.Build(Spec("Album/Track.mp3", Copy, endOnly));
 
-        Assert.Equal(["-y", "-progress", "pipe:1", "-nostats", "-i", "/music/Album/Track.mp3",
+        Assert.Equal(["-y", "-progress", "pipe:1", "-nostats", .. Optimisarr.Core.Library.MediaProbeService.InputRestrictions("/music/Album/Track.mp3"), "-i", "/music/Album/Track.mp3",
             "-map_metadata", "-1", "-map", "0:a", "-c:a", "copy", "-id3v2_version", "0", "-write_id3v1", "0",
             "-t", "13.250000", "/work/Album/Track.mp3"], args);
     }
@@ -200,7 +200,7 @@ public sealed class AudioTrimOnlyTests
 
         var args = FfmpegCommandBuilder.Build(Spec("Album/Track.opus", Copy with { Codec = "opus" }, AudioTrimOnly.ForStreamCopy(opus)));
 
-        Assert.Equal(["-y", "-progress", "pipe:1", "-nostats", "-i", "/music/Album/Track.opus",
+        Assert.Equal(["-y", "-progress", "pipe:1", "-nostats", .. Optimisarr.Core.Library.MediaProbeService.InputRestrictions("/music/Album/Track.opus"), "-i", "/music/Album/Track.opus",
             "-map_metadata", "0", "-map", "0:a", "-c:a", "copy", "-ss", "2.700000", "-t", "10.550000", "/work/Album/Track.opus"], args);
     }
 
