@@ -2,8 +2,6 @@
 import type { DailySaving } from './savings-chart'
 import { i18n, t } from './i18n/i18n.svelte'
 
-const ADMIN_TOKEN_KEY = 'optimisarr.adminToken'
-
 let authRequiredHandler: (() => void) | null = null
 
 export class AuthRequiredError extends Error {
@@ -11,22 +9,6 @@ export class AuthRequiredError extends Error {
     super(message)
     this.name = 'AuthRequiredError'
   }
-}
-
-export function getAdminToken(): string | null {
-  if (typeof localStorage === 'undefined') return null
-  const token = localStorage.getItem(ADMIN_TOKEN_KEY)
-  return token && token.trim().length > 0 ? token : null
-}
-
-export function setAdminToken(token: string) {
-  if (typeof localStorage === 'undefined') return
-  localStorage.setItem(ADMIN_TOKEN_KEY, token)
-}
-
-export function clearAdminToken() {
-  if (typeof localStorage === 'undefined') return
-  localStorage.removeItem(ADMIN_TOKEN_KEY)
 }
 
 export function setAuthRequiredHandler(handler: (() => void) | null) {
@@ -498,6 +480,7 @@ export type ConfigImportResult = {
   arrConnectionsCreated: number
   arrConnectionsUpdated: number
   settingsApplied: number
+  missingSecrets?: string[] | null
 }
 
 // Only the settings the server actually repeats in /api/queue/status; the rest live in /api/settings.
@@ -1418,14 +1401,11 @@ function logUrl(source: LogSource, query: LogQuery, entries: boolean): string {
 
 function authorizedHeaders(init?: RequestInit): Headers {
   const headers = new Headers(init?.headers)
-  const token = getAdminToken()
-  if (token) headers.set('authorization', `Bearer ${token}`)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   return headers
 }
 
 function handleAuthRequired(): never {
-  clearAdminToken()
   authRequiredHandler?.()
   throw new AuthRequiredError(i18n.m.auth.token_required)
 }
@@ -1494,6 +1474,8 @@ function apiErrorMessage(payload: unknown, status: number): string {
     case 'replacement.action.invalid': return i18n.m.common.api_replacement_action_invalid
     case 'replacement.action.failed': return i18n.m.common.api_replacement_action_failed
     case 'exclusion.notFound': return t(i18n.m.common.api_exclusion_not_found, args)
+    case 'auth.throttled': return i18n.m.auth.too_many_attempts
+    case 'connection.secretRequired': return i18n.m.common.api_secret_required
     case 'watcher.notFound': return t(i18n.m.common.api_watcher_not_found, args)
     case 'watcher.validation': return i18n.m.common.api_watcher_invalid
     case 'watcher.type.invalid': return i18n.m.common.api_watcher_type_invalid
@@ -1584,6 +1566,9 @@ export interface ExactDuplicateStatus {
 }
 
 export const api = {
+  signIn: (token: string) =>
+    request<void>('/api/auth/session', { method: 'POST', headers: { authorization: `Bearer ${token}` } }),
+  signOut: () => request<void>('/api/auth/session', { method: 'DELETE' }),
   exactDuplicates: (id: number, page = 0) => request<ExactDuplicateStatus>(`/api/libraries/${id}/duplicates${page ? `?page=${page}` : ''}`),
   scanExactDuplicates: (id: number, forceRefresh = false, libraryIds: number[] = []) => {
     const query = new URLSearchParams()
@@ -1705,7 +1690,8 @@ export const api = {
   queueStatus: () => request<QueueStatus>('/api/queue/status'),
   pauseQueue: () => request<QueueStatus>('/api/queue/pause', { method: 'POST' }),
   resumeQueue: () => request<QueueStatus>('/api/queue/resume', { method: 'POST' }),
-  exportSettings: () => request<ConfigSnapshot>('/api/settings/export'),
+  exportSettings: (includeSecrets: boolean) =>
+    request<ConfigSnapshot>(`/api/settings/export${includeSecrets ? '?includeSecrets=true' : ''}`),
   importSettings: (snapshot: ConfigSnapshot) =>
     request<ConfigImportResult>('/api/settings/import', { method: 'POST', body: JSON.stringify(snapshot) }),
 

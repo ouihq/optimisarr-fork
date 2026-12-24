@@ -1,3 +1,4 @@
+using Optimisarr.Core.Library;
 using System.Globalization;
 
 namespace Optimisarr.Core.Verification;
@@ -26,7 +27,7 @@ public static class FramePairing
     /// <remarks>ffprobe otherwise decodes on one thread: a 30-minute 1080p H.264 file took 21 minutes to count, and 8 on four threads.</remarks>
     public static IReadOnlyList<string> CountArguments(string file) =>
     [
-        "-v", "error", "-threads", "4", "-select_streams", TimestampIntegrityCheck.MovingPictureStreamSpecifier, "-count_frames",
+        "-v", "error", .. MediaProbeService.InputRestrictions(file), "-threads", "4", "-select_streams", TimestampIntegrityCheck.MovingPictureStreamSpecifier, "-count_frames",
         "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", file,
     ];
 
@@ -67,7 +68,7 @@ public static class FramePairing
 
     private static IReadOnlyList<string> HardwareCount(string file, string[] decode) =>
     [
-        "-nostdin", "-v", "error", "-xerror", .. decode, "-i", file,
+        "-nostdin", "-v", "error", "-xerror", .. decode, .. MediaProbeService.InputRestrictions(file), "-i", file,
         "-map", "0:" + TimestampIntegrityCheck.MovingPictureStreamSpecifier,
         "-fps_mode:v", "passthrough", "-enc_time_base:v", "demux",
         "-f", "null", "-progress", "pipe:1", "-nostats", "-",

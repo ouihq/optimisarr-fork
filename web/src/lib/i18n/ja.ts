@@ -247,6 +247,7 @@ export const ja: Messages = {
     api_notification_not_found: "ID {id} の通知ターゲットはありません。",
     api_notification_invalid: "1 つ以上の通知ターゲット設定が無効です。",
     api_arr_not_found: "ID {id} の Sonarr/Radarr 接続がありません。",
+    api_secret_required: 'アドレスが変更されました。保存済みのAPIキーやトークンが別のサーバーに送られないよう、もう一度入力してください。',
     api_arr_invalid: "1 つ以上の Sonarr/Radarr 接続設定が無効です。",
     api_arr_path_mapping_invalid: "パスの対応付けには両方のフォルダーが必要です。どちらも \"..\" を含まない完全なパスにしてください。",
     api_plex_start_failed: "Plex サインインを開始できませんでした。",
@@ -259,6 +260,8 @@ export const ja: Messages = {
     api_quick_connect_check_failed: "クイック接続を確認できませんでした。"
   },
   auth: {
+    too_many_attempts: '管理トークンの誤りが多すぎます。1分待ってからもう一度お試しください。',
+    sign_out: 'サインアウト',
     token_required: "管理者トークンが必要です",
     token_label: "管理者トークン"
   },
@@ -1558,12 +1561,16 @@ filter_all: "すべて ({count})",
     add_target_btn: "ターゲットの追加",
     backup_title: "バックアップと復元",
     backup_summary: "メディアやジョブ履歴を変更せずに Optimisarr の設定をエクスポートまたは統合します。",
-    backup_desc: "設定、ライブラリ、メディア サーバーとダウンロード マネージャーの接続、通知ターゲットを JSON ファイルにエクスポートするか、インポートします。ファイルにはプロバイダー トークンと API キーが含まれているため、安全に保存し、決してコミットしたり共有したりしないでください。これには、メディア、ジョブ、交換、隔離、またはロールバック履歴は含まれません。インポートすると、現在の構成にマージされ (ライブラリをパスで、接続/ターゲットを名前で照合)、何も削除されません。",
+    backup_desc:
+      '設定、ライブラリ、メディアサーバーとダウンロードマネージャーの接続、通知先をJSONファイルにエクスポート、またはインポートします。メディア、ジョブ、置き換え、隔離、ロールバック履歴は含まれません。インポートは現在の設定にマージされ(ライブラリはパス、接続と通知先は名前で照合)、何も削除しません。',
+    export_include_secrets: 'トークンとAPIキーを含める(完全な復元に必要です。ファイルは安全に保管してください)',
     export_config: "設定のエクスポート",
     importing: "インポート中…",
     import_config: "構成をインポートする",
     export_done: "設定がエクスポートされました。これにはプロバイダーの秘密が含まれます。ファイルは安全に保存し、決してコミットしたり共有したりしないでください。",
+    export_done_no_secrets: 'トークン、APIキー、Discordの通知先を除いて設定をエクスポートしました。インポート時、アドレスが同じなら保存済みの秘密情報は維持されます。その他のURLは入力どおりに書き出されます。',
     import_done: '{libraries} 個のライブラリ、{watchers} 台のメディア サーバー、{targets} 件の通知先、{arrs} 件の Sonarr/Radarr 接続、{settings} 件の設定をインポートしました。',
+    import_missing_secrets: '次の項目は有効ですがトークンやAPIキーがありません。もう一度入力してください: {names}',
     restart_setup_title: "初回セットアップ", restart_setup_desc: "ガイド付き確認を再実行します。現在の設定とライブラリは保持され、選択しない限りスキャン、キュー投入、変更は行いません。",
     restart_setup: "セットアップを再実行", restarting_setup: "セットアップを開始中…", restart_setup_confirm: "セットアップを再実行しますか？既存の設定とライブラリは保持されます。"
   },

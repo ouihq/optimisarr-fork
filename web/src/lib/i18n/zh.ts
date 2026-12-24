@@ -247,6 +247,7 @@ export const zh: Messages = {
     api_notification_not_found: "没有 ID 为 {id} 的通知目标。",
     api_notification_invalid: "一项或多项通知目标设置无效。",
     api_arr_not_found: "没有 ID {id} 的 Sonarr/Radarr 连接。",
+    api_secret_required: '地址已更改。请重新输入 API 密钥或令牌，以免已保存的密钥被发送到新服务器。',
     api_arr_invalid: "一项或多项 Sonarr/Radarr 连接设置无效。",
     api_arr_path_mapping_invalid: "路径映射需要两个文件夹，并且都必须是不含 \"..\" 的完整路径。",
     api_plex_start_failed: "无法启动 Plex 登录。",
@@ -259,6 +260,8 @@ export const zh: Messages = {
     api_quick_connect_check_failed: "无法检查快速连接。"
   },
   auth: {
+    too_many_attempts: '管理员令牌错误次数过多。请等待一分钟后重试。',
+    sign_out: '退出登录',
     token_required: "需要管理员密钥",
     token_label: "管理员密钥"
   },
@@ -1558,12 +1561,16 @@ export const zh: Messages = {
     add_target_btn: "添加目标",
     backup_title: "备份与恢复",
     backup_summary: "导出或合并 Optimisarr 配置，而不更改媒体或任务历史记录。",
-    backup_desc: "将您的设置、媒体库、媒体服务器和下载管理器连接以及通知目标导出到 JSON 文件，或导入文件。该文件包含各服务的密钥和 API 密钥，因此请安全存储它，切勿提交或共享它。它不包括媒体、任务、替换、隔离或回滚历史记录。导入合并到您当前的配置中（按路径匹配媒体库并按名称匹配连接/目标）并且永远不会删除任何内容。",
+    backup_desc:
+      '将设置、媒体库、媒体服务器和下载管理器连接以及通知目标导出为 JSON 文件，或导入文件。文件不包含媒体、任务、替换、隔离区或回滚历史。导入会与当前配置合并（媒体库按路径匹配，连接和目标按名称匹配），且不会删除任何内容。',
+    export_include_secrets: '包含令牌和 API 密钥（完整恢复所需；请妥善保管文件）',
     export_config: "导出配置",
     importing: "正在导入…",
     import_config: "导入配置",
     export_done: "配置已导出。它包括提供商的秘密；安全地存储文件，切勿提交或共享它。",
+    export_done_no_secrets: '已导出配置，不含令牌、API 密钥和 Discord 目标。导入时，地址未更改的已保存密钥会保留。其他 URL 按原样写入。',
     import_done: '已导入 {libraries} 个媒体库、{watchers} 个媒体服务器、{targets} 个通知目标、{arrs} 个 Sonarr/Radarr 连接和 {settings} 项设置。',
+    import_missing_secrets: '以下项目已启用但缺少令牌或 API 密钥，请重新输入：{names}。',
     restart_setup_title: "首次运行设置", restart_setup_desc: "重新运行引导检查。当前设置和媒体库都会保留；除非您主动选择，否则不会扫描、排队或更改任何内容。",
     restart_setup: "再次运行设置", restarting_setup: "正在启动设置…", restart_setup_confirm: "再次运行设置？现有设置和媒体库将被保留。"
   },

@@ -2,6 +2,7 @@
   // A small inline-SVG icon set drawn in a 24×24 viewbox with currentColor strokes,
   // so icons inherit text colour and size from their button or label.
   export const icons: Record<string, string> = {
+    'sign-out': 'M15 3h4v18h-4M10 8l-4 4 4 4M6 12h10',
     sun: 'M12 3v1m0 16v1m9-9h-1M4 12H3m15.4 6.4l-.7-.7M6.3 6.3l-.7-.7m12.7 0l-.7.7M6.3 17.7l-.7.7M16 12a4 4 0 11-8 0 4 4 0 018 0z',
     moon: 'M20.4 15.4A9 9 0 018.6 3.6 9 9 0 1020.4 15.4z',
     // Half a circle: the page wears the scheme the system asks for rather than a pinned one.

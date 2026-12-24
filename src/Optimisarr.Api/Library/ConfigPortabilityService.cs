@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Optimisarr.Api.Queue;
 using Optimisarr.Api.Replacement;
+using Optimisarr.Api.Security;
 using Optimisarr.Core.Activity;
 using Optimisarr.Core.Domain;
 using Optimisarr.Core.Library;
@@ -28,7 +29,9 @@ public sealed record ConfigImportResult(
     int TargetsUpdated,
     int ArrConnectionsCreated,
     int ArrConnectionsUpdated,
-    int SettingsApplied);
+    int SettingsApplied,
+    // Enabled connections the import left without the token or key they need.
+    IReadOnlyList<string>? MissingSecrets = null);
 
 /// <summary>
 /// Exports and imports Optimisarr's configuration as a secret-bearing
@@ -62,7 +65,11 @@ public sealed class ConfigPortabilityService(
     private const string LegacyImageSsim = "verification.minimumImageSsim";
     private const string LegacyImageMetadataEnabled = "verification.imageMetadataGateEnabled";
 
-    public async Task<ConfigSnapshot> ExportAsync(CancellationToken cancellationToken)
+    /// <param name="includeSecrets">
+    /// Whether tokens and API keys are written out. Without them a Discord target is left out whole,
+    /// because its webhook URL is the credential. Importing keeps the secrets already saved.
+    /// </param>
+    public async Task<ConfigSnapshot> ExportAsync(bool includeSecrets, CancellationToken cancellationToken)
     {
         var settingsMap = await settings.ExportSettingsAsync(cancellationToken);
 
@@ -80,9 +87,12 @@ public sealed class ConfigPortabilityService(
             clock.GetUtcNow(),
             settingsMap,
             libraries.Select(ToSnapshot).ToList(),
-            watchers.Select(ToSnapshot).ToList(),
-            targets.Select(ToSnapshot).ToList(),
-            arrConnections.Select(ToSnapshot).ToList());
+            watchers.Select(ToSnapshot)
+                .Select(watcher => includeSecrets ? watcher : watcher with { ApiToken = null }).ToList(),
+            targets.Where(target => includeSecrets || target.Type != NotificationType.Discord).Select(ToSnapshot)
+                .Select(target => includeSecrets ? target : target with { Token = null }).ToList(),
+            arrConnections.Select(ToSnapshot)
+                .Select(connection => includeSecrets ? connection : connection with { ApiKey = null }).ToList());
     }
 
     public async Task<ConfigImportResult> ImportAsync(ConfigSnapshot snapshot, CancellationToken cancellationToken)
@@ -111,9 +121,10 @@ public sealed class ConfigPortabilityService(
             materialisedLibraries,
             legacyVerificationPolicy,
             cancellationToken);
-        var (watchersCreated, watchersUpdated) = await ImportWatchersAsync(snapshot.ActivityWatchers, cancellationToken);
-        var (targetsCreated, targetsUpdated) = await ImportTargetsAsync(snapshot.NotificationTargets, cancellationToken);
-        var (arrCreated, arrUpdated) = await ImportArrConnectionsAsync(snapshot.ArrConnections, cancellationToken);
+        var missingSecrets = new List<string>();
+        var (watchersCreated, watchersUpdated) = await ImportWatchersAsync(snapshot.ActivityWatchers, missingSecrets, cancellationToken);
+        var (targetsCreated, targetsUpdated) = await ImportTargetsAsync(snapshot.NotificationTargets, missingSecrets, cancellationToken);
+        var (arrCreated, arrUpdated) = await ImportArrConnectionsAsync(snapshot.ArrConnections, missingSecrets, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
         var settingsApplied = await settings.ImportSettingsAsync(snapshot.Settings, cancellationToken);
@@ -125,7 +136,8 @@ public sealed class ConfigPortabilityService(
             watchersCreated, watchersUpdated,
             targetsCreated, targetsUpdated,
             arrCreated, arrUpdated,
-            settingsApplied);
+            settingsApplied,
+            missingSecrets);
     }
 
     /// <summary>
@@ -488,7 +500,7 @@ public sealed class ConfigPortabilityService(
         bool ImageMetadataGateEnabled);
 
     private async Task<(int Created, int Updated)> ImportWatchersAsync(
-        IReadOnlyList<ActivityWatcherSnapshot> snapshots, CancellationToken cancellationToken)
+        IReadOnlyList<ActivityWatcherSnapshot> snapshots, List<string> missingSecrets, CancellationToken cancellationToken)
     {
         var created = 0;
         var updated = 0;
@@ -508,6 +520,11 @@ public sealed class ConfigPortabilityService(
                 updated++;
             }
 
+            // A backup without secrets must not send the saved one to a different server.
+            if (SecretScope.WouldLeak(watcher.ApiToken, snapshot.ApiToken, watcher.BaseUrl, snapshot.BaseUrl))
+            {
+                watcher.ApiToken = null;
+            }
             watcher.Type = ParseEnum<ActivityWatcherType>(snapshot.Type);
             watcher.BaseUrl = snapshot.BaseUrl.Trim();
             if (snapshot.ApiToken is not null)
@@ -517,13 +534,14 @@ public sealed class ConfigPortabilityService(
             watcher.Enabled = snapshot.Enabled;
             watcher.RefreshOnReplace = snapshot.RefreshOnReplace;
             watcher.ShowViewerNames = snapshot.ShowViewerNames ?? watcher.ShowViewerNames;
+            if (watcher.Enabled && string.IsNullOrEmpty(watcher.ApiToken)) missingSecrets.Add(name);
         }
 
         return (created, updated);
     }
 
     private async Task<(int Created, int Updated)> ImportTargetsAsync(
-        IReadOnlyList<NotificationTargetSnapshot> snapshots, CancellationToken cancellationToken)
+        IReadOnlyList<NotificationTargetSnapshot> snapshots, List<string> missingSecrets, CancellationToken cancellationToken)
     {
         var created = 0;
         var updated = 0;
@@ -543,7 +561,14 @@ public sealed class ConfigPortabilityService(
                 updated++;
             }
 
-            target.Type = ParseEnum<NotificationType>(snapshot.Type);
+            var type = ParseEnum<NotificationType>(snapshot.Type);
+            if (snapshot.Token is null && (target.Type != type
+                || type != NotificationType.Telegram && SecretScope.WouldLeak(target.Token, null, target.Url, snapshot.Url)))
+            {
+                if (snapshot.Enabled && !string.IsNullOrEmpty(target.Token)) missingSecrets.Add(name);
+                target.Token = null;
+            }
+            target.Type = type;
             target.Url = snapshot.Url.Trim();
             if (snapshot.Token is not null)
             {
@@ -552,13 +577,18 @@ public sealed class ConfigPortabilityService(
             target.Enabled = snapshot.Enabled;
             target.NotifyOnReplacement = snapshot.NotifyOnReplacement;
             target.NotifyOnFailure = snapshot.NotifyOnFailure;
+            if (target.Enabled && type == NotificationType.Telegram && string.IsNullOrEmpty(target.Token)
+                && !missingSecrets.Contains(name))
+            {
+                missingSecrets.Add(name);
+            }
         }
 
         return (created, updated);
     }
 
     private async Task<(int Created, int Updated)> ImportArrConnectionsAsync(
-        IReadOnlyList<ArrConnectionSnapshot> snapshots, CancellationToken cancellationToken)
+        IReadOnlyList<ArrConnectionSnapshot> snapshots, List<string> missingSecrets, CancellationToken cancellationToken)
     {
         var created = 0;
         var updated = 0;
@@ -580,6 +610,10 @@ public sealed class ConfigPortabilityService(
                 updated++;
             }
 
+            if (SecretScope.WouldLeak(connection.ApiKey, snapshot.ApiKey, connection.BaseUrl, snapshot.BaseUrl))
+            {
+                connection.ApiKey = null;
+            }
             connection.Type = ParseEnum<ArrConnectionType>(snapshot.Type);
             connection.BaseUrl = snapshot.BaseUrl.Trim();
             if (snapshot.ApiKey is not null)
@@ -587,6 +621,7 @@ public sealed class ConfigPortabilityService(
                 connection.ApiKey = snapshot.ApiKey;
             }
             connection.Enabled = snapshot.Enabled;
+            if (connection.Enabled && string.IsNullOrEmpty(connection.ApiKey)) missingSecrets.Add(name);
             connection.RescanAfterChanges = snapshot.RescanAfterChanges ?? connection.RescanAfterChanges;
             // A backup from before path mappings existed leaves any mapping saved here alone.
             // The snapshot was validated by the same rules as a saved mapping, so this only trims it.

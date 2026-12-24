@@ -8674,6 +8674,36 @@
         ]
       }
     },
+    "/api/auth/session": {
+      "delete": {
+        "operationId": "SignOut",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Admin token required when OPTIMISARR_ADMIN_TOKEN is set on the server."
+          }
+        },
+        "tags": [
+          "System"
+        ]
+      },
+      "post": {
+        "operationId": "SignIn",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Admin token required when OPTIMISARR_ADMIN_TOKEN is set on the server."
+          }
+        },
+        "tags": [
+          "System"
+        ]
+      }
+    },
     "/api/auth/status": {
       "get": {
         "operationId": "GetAuthStatus",
@@ -12338,6 +12368,16 @@
     "/api/settings/export": {
       "get": {
         "operationId": "ExportSettings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "includeSecrets",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"

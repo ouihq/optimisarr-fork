@@ -1,3 +1,4 @@
+using Optimisarr.Core.Library;
 using Optimisarr.Core.Tools;
 using System.Diagnostics;
 
@@ -330,7 +331,7 @@ public sealed class TimestampIntegrityCheck
     internal static IReadOnlyList<string> Arguments(string path, string streamSpecifier, bool generateMissingPts) =>
     [
         .. generateMissingPts ? new[] { "-fflags", "+genpts" } : [],
-        "-v", "error", "-select_streams", streamSpecifier,
+        "-v", "error", .. MediaProbeService.InputRestrictions(path), "-select_streams", streamSpecifier,
         "-show_entries", "packet=pts_time,dts_time,duration_time", "-of", "csv=p=0", path
     ];
 

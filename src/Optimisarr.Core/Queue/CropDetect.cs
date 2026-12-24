@@ -1,3 +1,4 @@
+using Optimisarr.Core.Library;
 using System.Text.RegularExpressions;
 
 namespace Optimisarr.Core.Queue;
@@ -148,7 +149,7 @@ public static class CropDetectCommandBuilder
             args.Add("-t");
             args.Add(durationSeconds.Value.ToString());
         }
-        args.AddRange(["-i", inputPath, "-vf", Filter, "-an", "-sn", "-f", "null", "-"]);
+        args.AddRange([.. MediaProbeService.InputRestrictions(inputPath), "-i", inputPath, "-vf", Filter, "-an", "-sn", "-f", "null", "-"]);
         return args;
     }
 }

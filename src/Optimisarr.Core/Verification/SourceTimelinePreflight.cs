@@ -257,6 +257,8 @@ public sealed class SourceTimelinePreflight(
             CreateNoWindow = true
         };
 
+        var at = 2; // after "-v error"
+        foreach (var argument in MediaProbeService.InputRestrictions(path)) process.StartInfo.ArgumentList.Insert(at++, argument);
         using var trace = ToolTrace.Start(process.StartInfo);
         try
         {

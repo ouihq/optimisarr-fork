@@ -18,6 +18,7 @@ public static class MediaThumbnail
     public static IReadOnlyList<string> CoverArtArguments(string sourcePath) =>
     [
         "-hide_banner", "-loglevel", "error",
+        .. MediaProbeService.InputRestrictions(sourcePath),
         "-i", sourcePath,
         "-map", "0:v", "-map", "-0:V",
         "-frames:v", "1",
@@ -35,6 +36,7 @@ public static class MediaThumbnail
         tileGridGroupIndex is { } groupIndex
             ? [
                 "-hide_banner", "-loglevel", "error",
+                .. MediaProbeService.InputRestrictions(sourcePath),
                 "-i", sourcePath,
                 "-filter_complex", $"[0:g:{groupIndex}]scale=-2:{height}[outv]",
                 "-map", "[outv]",
@@ -44,6 +46,7 @@ public static class MediaThumbnail
             ]
             : [
                 "-hide_banner", "-loglevel", "error",
+                .. MediaProbeService.InputRestrictions(sourcePath),
                 "-i", sourcePath,
                 "-frames:v", "1",
                 "-vf", $"scale=-2:{height}",
@@ -58,6 +61,8 @@ public static class MediaThumbnail
     public static IReadOnlyList<string> DownscaleArguments(int maxHeight) =>
     [
         "-hide_banner", "-loglevel", "error",
+        // Artwork bytes come from another server.
+        .. MediaProbeService.InputRestrictions("pipe:0", "pipe"),
         "-i", "pipe:0",
         "-frames:v", "1",
         "-vf", $"scale=-2:'min(ih,{maxHeight})'",
@@ -87,6 +92,7 @@ public static class MediaThumbnail
         "-hide_banner", "-loglevel", "error", "-nostdin",
         "-threads", "1", "-skip_frame", "nokey", "-noaccurate_seek",
         "-ss", position.TotalSeconds.ToString("0.000", CultureInfo.InvariantCulture),
+        .. MediaProbeService.InputRestrictions(sourcePath),
         "-i", sourcePath,
         "-map", "0:V:0", "-frames:v", "1",
         "-vf", "scale=640:-2",

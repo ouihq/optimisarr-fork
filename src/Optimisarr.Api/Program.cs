@@ -250,6 +250,12 @@ builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.BrotliCompre
 builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(
     options => options.Level = System.IO.Compression.CompressionLevel.Fastest);
 
+// Created only when a token is configured; without one there is nothing to sign in to.
+if (AdminTokenAuth.Required(adminToken))
+{
+    builder.Services.AddSingleton(new AdminSessions(Path.Combine(configDirectory, "admin-sessions.json"), adminToken!));
+}
+
 var app = builder.Build();
 app.Services.GetRequiredService<LogFileLoggerProvider>().WriteTo(app.Services.GetRequiredService<JobLogStore>());
 
@@ -265,6 +271,9 @@ using (var scope = app.Services.CreateScope())
     // Migrations are versioned and idempotent: applying an up-to-date database
     // is a no-op, so this is safe to run on every startup.
     var db = scope.ServiceProvider.GetRequiredService<OptimisarrDbContext>();
+    OwnerOnlyFile.RestrictDatabase(databasePath, app.Logger);
+    // EF turns write-ahead logging on only when it creates the file itself. An existing database keeps its mode.
+    if (new FileInfo(databasePath).Length == 0) await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = wal;");
     await db.Database.MigrateAsync();
 
     var settings = scope.ServiceProvider.GetRequiredService<SettingsStore>();
@@ -310,6 +319,7 @@ app.UseResponseCompression();
 app.UseDefaultFiles();
 app.UseStaticFiles(staticFileOptions);
 
+var tokenFailures = new AdminTokenFailures();
 app.Use(async (context, next) =>
 {
     if (!AdminTokenAuth.Required(adminToken)
@@ -320,29 +330,35 @@ app.Use(async (context, next) =>
         return;
     }
 
-    if (AdminTokenAuth.IsAuthorized(context.Request, adminToken!))
+    async Task Refuse(int status, string code, string message)
     {
-        if (AdminTokenAuth.HasBearerToken(context.Request))
-        {
-            // Media elements cannot attach an Authorization header. Establish an HttpOnly,
-            // same-site cookie from a successful bearer request so their plain content URLs stay
-            // authenticated without putting the admin token in query strings or browser history.
-            var forwardedScheme = context.Request.Headers["X-Forwarded-Proto"]
-                .ToString()
-                .Split(',', 2)[0]
-                .Trim();
-            var secureCookie = context.Request.IsHttps
-                || string.Equals(forwardedScheme, "https", StringComparison.OrdinalIgnoreCase);
-            AdminTokenAuth.SetSessionCookie(context.Response, adminToken!, secureCookie);
-        }
-        await next();
+        context.Response.StatusCode = status;
+        await context.Response.WriteAsJsonAsync(new ApiError(code, message), context.RequestAborted);
+    }
+
+    var suppliedToken = AdminTokenAuth.SuppliedToken(context.Request);
+    var client = context.Connection.RemoteIpAddress?.ToString() ?? "";
+    if (suppliedToken is not null && tokenFailures.IsBlocked(client))
+    {
+        context.Response.Headers.RetryAfter = ((int)AdminTokenFailures.Window.TotalSeconds).ToString();
+        await Refuse(StatusCodes.Status429TooManyRequests, "auth.throttled", "Too many wrong admin tokens. Wait a minute and try again.");
         return;
     }
 
-    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-    await context.Response.WriteAsJsonAsync(
-        new ApiError("auth.required", "Admin token required."),
-        context.RequestAborted);
+    if (!AdminTokenAuth.IsAuthorized(context.Request, adminToken!, context.RequestServices.GetRequiredService<AdminSessions>()))
+    {
+        if (suppliedToken is not null) tokenFailures.Record(client, suppliedToken);
+        await Refuse(StatusCodes.Status401Unauthorized, "auth.required", "Admin token required.");
+        return;
+    }
+
+    if (suppliedToken is null && !AdminTokenAuth.IsAllowedOrigin(context.Request))
+    {
+        await Refuse(StatusCodes.Status403Forbidden, "auth.origin", "This request came from another web page and was refused. Behind a reverse proxy, check that it passes the Host header including the port.");
+        return;
+    }
+
+    await next();
 });
 
 app.Use(async (context, next) =>

@@ -172,13 +172,14 @@ internal static class SettingsEndpoints
         .Produces<TimedCleanupRunResult>()
         .Produces<ApiError>(StatusCodes.Status409Conflict);
 
-        // Settings backup contains configuration and provider credentials but never media,
-        // job, replacement, quarantine, or rollback data. Treat the downloaded JSON as secret material.
+        // Settings backup contains configuration but never media, job, replacement, quarantine, or
+        // rollback data. Provider credentials are included only when asked for.
         app.MapGet("/api/settings/export", async (
             ConfigPortabilityService portability,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            bool includeSecrets = false) =>
         {
-            var snapshot = await portability.ExportAsync(cancellationToken);
+            var snapshot = await portability.ExportAsync(includeSecrets, cancellationToken);
             return Results.Ok(snapshot);
         })
         .WithName("ExportSettings");

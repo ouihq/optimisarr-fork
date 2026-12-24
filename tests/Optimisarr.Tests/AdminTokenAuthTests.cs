@@ -3,8 +3,15 @@ using Optimisarr.Api.Security;
 
 namespace Optimisarr.Tests;
 
-public sealed class AdminTokenAuthTests
+public sealed class AdminTokenAuthTests : IDisposable
 {
+    private readonly string _directory = Directory.CreateTempSubdirectory("optimisarr-auth-").FullName;
+    private readonly AdminSessions _sessions;
+
+    public AdminTokenAuthTests() => _sessions = new AdminSessions(Path.Combine(_directory, "sessions.json"), "secret");
+
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
     [Fact]
     public void Auth_is_required_only_when_a_token_is_configured()
     {
@@ -75,14 +82,14 @@ public sealed class AdminTokenAuthTests
         var context = new DefaultHttpContext();
         context.Request.Headers.Authorization = "Bearer secret";
 
-        Assert.True(AdminTokenAuth.IsAuthorized(context.Request, "secret"));
+        Assert.True(AdminTokenAuth.IsAuthorized(context.Request, "secret", _sessions));
     }
 
     [Fact]
-    public void Derived_session_cookie_authorizes_request_without_exposing_the_admin_token()
+    public void Server_side_session_cookie_authorizes_request_without_exposing_the_admin_token()
     {
         var issueContext = new DefaultHttpContext();
-        AdminTokenAuth.SetSessionCookie(issueContext.Response, "secret", secure: true);
+        AdminTokenAuth.SetSessionCookie(issueContext.Response, _sessions, _sessions.Create(), secure: true);
         var setCookie = issueContext.Response.Headers.SetCookie.ToString();
         var cookiePair = setCookie.Split(';', 2)[0];
 
@@ -92,21 +99,21 @@ public sealed class AdminTokenAuthTests
         Assert.DoesNotContain("secret", setCookie);
         Assert.Contains("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("samesite=strict", setCookie, StringComparison.OrdinalIgnoreCase);
-        Assert.True(AdminTokenAuth.IsAuthorized(requestContext.Request, "secret"));
+        Assert.True(AdminTokenAuth.IsAuthorized(requestContext.Request, "secret", _sessions));
     }
 
     [Fact]
     public void Explicit_wrong_bearer_is_rejected_even_when_a_valid_session_cookie_exists()
     {
         var issueContext = new DefaultHttpContext();
-        AdminTokenAuth.SetSessionCookie(issueContext.Response, "secret", secure: false);
+        AdminTokenAuth.SetSessionCookie(issueContext.Response, _sessions, _sessions.Create(), secure: false);
         var cookiePair = issueContext.Response.Headers.SetCookie.ToString().Split(';', 2)[0];
 
         var requestContext = new DefaultHttpContext();
         requestContext.Request.Headers.Cookie = cookiePair;
         requestContext.Request.Headers.Authorization = "Bearer wrong";
 
-        Assert.False(AdminTokenAuth.IsAuthorized(requestContext.Request, "secret"));
+        Assert.False(AdminTokenAuth.IsAuthorized(requestContext.Request, "secret", _sessions));
     }
 
     [Fact]
@@ -116,7 +123,7 @@ public sealed class AdminTokenAuthTests
         context.Request.Path = "/hubs/jobs";
         context.Request.QueryString = new QueryString("?access_token=secret");
 
-        Assert.True(AdminTokenAuth.IsAuthorized(context.Request, "secret"));
+        Assert.True(AdminTokenAuth.IsAuthorized(context.Request, "secret", _sessions));
     }
 
     [Fact]
@@ -126,7 +133,7 @@ public sealed class AdminTokenAuthTests
         context.Request.Path = "/api/settings/export";
         context.Request.QueryString = new QueryString("?access_token=secret");
 
-        Assert.False(AdminTokenAuth.IsAuthorized(context.Request, "secret"));
+        Assert.False(AdminTokenAuth.IsAuthorized(context.Request, "secret", _sessions));
     }
 
     [Fact]
@@ -135,6 +142,6 @@ public sealed class AdminTokenAuthTests
         var context = new DefaultHttpContext();
         context.Request.Headers.Authorization = "Bearer wrong";
 
-        Assert.False(AdminTokenAuth.IsAuthorized(context.Request, "secret"));
+        Assert.False(AdminTokenAuth.IsAuthorized(context.Request, "secret", _sessions));
     }
 }

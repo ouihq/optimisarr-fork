@@ -20,7 +20,7 @@ public class FramePairingTests
     public void A_count_decodes_the_moving_picture_stream_on_four_threads_instead_of_counting_packets()
     {
         Assert.Equal(
-            ["-v", "error", "-threads", "4", "-select_streams", "V:0", "-count_frames",
+            ["-v", "error", .. Optimisarr.Core.Library.MediaProbeService.InputRestrictions("/media/a.mkv"), "-threads", "4", "-select_streams", "V:0", "-count_frames",
              "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", "/media/a.mkv"],
             FramePairing.CountArguments("/media/a.mkv"));
     }
@@ -56,6 +56,7 @@ public class FramePairingTests
                 "-init_hw_device", "qsv=hw",
                 "-hwaccel", "qsv", "-hwaccel_output_format", "qsv", "-hwaccel_device", "hw",
                 "-extra_hw_frames", "16",
+                .. Optimisarr.Core.Library.MediaProbeService.InputRestrictions("/media/a.mkv"),
                 "-i", "/media/a.mkv",
                 "-map", "0:V:0",
                 "-fps_mode:v", "passthrough", "-enc_time_base:v", "demux",
@@ -67,6 +68,7 @@ public class FramePairingTests
             [
                 "-nostdin", "-v", "error", "-xerror",
                 "-hwaccel", "cuda", "-hwaccel_output_format", "cuda",
+                .. Optimisarr.Core.Library.MediaProbeService.InputRestrictions("/media/a.mkv"),
                 "-i", "/media/a.mkv",
                 "-map", "0:V:0",
                 "-fps_mode:v", "passthrough", "-enc_time_base:v", "demux",
@@ -80,6 +82,7 @@ public class FramePairingTests
                 "-vaapi_device", "/dev/dri/renderD128",
                 "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi", "-hwaccel_device", "/dev/dri/renderD128",
                 "-extra_hw_frames", "16",
+                .. Optimisarr.Core.Library.MediaProbeService.InputRestrictions("/media/a.mkv"),
                 "-i", "/media/a.mkv",
                 "-map", "0:V:0",
                 "-fps_mode:v", "passthrough", "-enc_time_base:v", "demux",

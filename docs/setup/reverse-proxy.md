@@ -37,12 +37,30 @@ curl -H "Authorization: Bearer change-this-long-random-token" \
   https://optimisarr.example.com/api/settings
 ```
 
-After the UI validates a bearer token, Optimisarr issues a derived HttpOnly,
-same-site session cookie for native `<video>`, `<audio>`, and `<img>` requests,
-which cannot attach bearer headers. Media URLs never contain the admin token.
-The cookie is marked Secure when the request reaches Optimisarr as HTTPS; keep
-the application behind HTTPS for remote access and forward the original scheme
-correctly through the proxy.
+The web UI sends the token once, to sign in, and then uses a random HttpOnly,
+same-site session cookie that lasts 30 days; **Sign out** revokes it. Each install
+and scheme has its own cookie name, so several instances on one host do not sign
+each other out. The cookie is marked Secure when the request reaches Optimisarr as
+HTTPS, so forward the original scheme. Because it is `SameSite=Strict`, signing in
+inside an iframe on another site does not work.
+
+### Origin check
+
+A change made with the session cookie, and any hub connection, must come from
+Optimisarr's own page. Over HTTPS the browser says so itself. Over plain HTTP,
+Optimisarr compares the page's address, **including the port**, with the `Host`
+header, or with `X-Forwarded-Host` and `X-Forwarded-Port`. If changes fail with
+`403`, check that the proxy passes one of these: in nginx use
+`proxy_set_header Host $http_host;`, because `$host` drops the port.
+
+### Wrong tokens
+
+After 10 different wrong tokens within a minute, token attempts from that address
+get `429` for the rest of the minute; signed-in browsers carry on. Optimisarr does
+not trust `X-Forwarded-For`, so behind a proxy every client shares the proxy's
+address, and one client guessing tokens can block others from signing in or
+calling the API with the token for that minute. Rate-limit at the proxy if that
+matters.
 
 ## Caddy
 
@@ -73,7 +91,7 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
 
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;

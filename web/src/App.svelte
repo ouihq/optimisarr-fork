@@ -280,7 +280,7 @@
   async function submitToken(event: SubmitEvent) {
     event.preventDefault()
     await auth.login(tokenInput)
-    if (auth.token) tokenInput = ''
+    if (auth.signedIn) tokenInput = ''
   }
 </script>
 
@@ -298,7 +298,7 @@
       <span class="text-sm font-semibold">{i18n.m.common.loading}</span>
     </div>
   </div>
-{:else if auth.required && !auth.token}
+{:else if auth.required && !auth.signedIn}
   <div
     class="flex h-dvh items-center justify-center bg-ground p-4 text-ink"
     style="padding-top: max(var(--shell-inset, 0px), env(safe-area-inset-top)); padding-bottom: max(var(--shell-inset, 0px), env(safe-area-inset-bottom));"

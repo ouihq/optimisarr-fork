@@ -35,9 +35,11 @@ Common status codes:
 | `200` | Request succeeded and usually returned JSON. |
 | `204` | Delete-style request succeeded with no response body. |
 | `400` | Request body or query value was invalid. |
-| `401` | `OPTIMISARR_ADMIN_TOKEN` is set and the request did not include the correct token. |
+| `401` | `OPTIMISARR_ADMIN_TOKEN` is set and the request did not include the correct token or a live session. |
+| `403` | A cookie-authenticated change came from another web page. |
 | `404` | Requested library, media file, job, preview, exclusion, or replacement was not found. |
 | `409` | The requested action is not allowed in the current state. |
+| `429` | Too many wrong admin tokens from this address. |
 | `503` | Readiness failed; check the response detail before starting work. |
 
 ## Authentication
@@ -64,11 +66,26 @@ curl -fsS -H "Authorization: Bearer change-this-long-random-token" \
   http://localhost:8787/api/settings
 ```
 
-The SignalR hub at `/hubs/jobs` accepts the same token through its WebSocket
-`access_token` query parameter. Ordinary `/api` routes reject query tokens. A
-successful bearer-authenticated API request also establishes a derived HttpOnly,
-same-site session cookie so native browser media requests can authenticate
-without placing the admin token in their URLs.
+The SignalR hub at `/hubs/jobs` also accepts the token through its WebSocket
+`access_token` query parameter. Ordinary `/api` routes reject query tokens.
+
+### Browser sessions
+
+The web UI does not keep the admin token. `POST /api/auth/session`, sent with the
+bearer token, returns a random HttpOnly, same-site session cookie (named per install and per scheme) that lasts 30
+days, and `DELETE /api/auth/session` revokes it. The server keeps sessions in
+`admin-sessions.json` in the config directory, so they survive a restart; changing
+`OPTIMISARR_ADMIN_TOKEN` ends all of them. Bearer requests are not given a cookie.
+
+A `POST`, `PUT` or `DELETE` (and any hub request) that relies on the cookie must
+come from Optimisarr's own page: the browser's `Sec-Fetch-Site`, or failing that
+`Origin`, must match the request's `Host` or `X-Forwarded-Host` (with `X-Forwarded-Port`) including the port, otherwise it gets
+`403`. A reverse proxy used over plain HTTP should pass one of those through.
+Requests carrying the token themselves are not checked.
+
+After 10 different wrong tokens within a minute (repeating one stale token counts once), token attempts from that client address get
+`429` for the rest of the minute. Signed-in browsers, webhooks and workers carry
+on. Behind a reverse proxy, all clients share the proxy's address.
 
 ## Common Recipes
 
@@ -201,6 +218,8 @@ exists in quarantine.
 | `GET` | `/api/health` | Liveness check: the web process is responding. |
 | `GET` | `/api/ready` | Readiness check: database, writable paths, FFmpeg, and ffprobe are usable. |
 | `GET` | `/api/auth/status` | Authentication discovery: whether `OPTIMISARR_ADMIN_TOKEN` is configured. |
+| `POST` | `/api/auth/session` | Exchange the bearer admin token for a session cookie (`204`). |
+| `DELETE` | `/api/auth/session` | Sign out: revoke the session and clear the cookie (`204`). |
 | `GET` | `/api/diagnostics` | Admin support snapshot: version, environment, settings, library and integration summaries, stats, failure summary, and recent failed job logs (read from job log files, with fallback to legacy `ProcessLog` for pre-upgrade jobs). Assembled from non-secret data only (no tokens, API keys, or webhook URLs). Protected by the admin token when one is set. |
 | `GET` | `/api/settings/logging` | Current logging settings (`level`, `folder`, `keepDays`, `maxMegabytes`), where each value came from (`Environment`, `Saved`, or `Default`), its environment variable name, any invalid-variable warning, and current log store status (`activeFolder`, `usedBytes`, `warning`). |
 | `PUT` | `/api/settings/logging` | Update logging settings. Returns `409 settings.logging.setByEnvironment` if a changed value is locked by its environment variable, or `400` if the chosen folder is invalid, overlaps a library/work/quarantine folder, or is unwritable. |
@@ -250,8 +269,10 @@ Health response:
 | `GET` | `/api/settings/dry-run-unlock` | What turning dry-run off would start without anyone pressing anything further: quarantined originals and duplicate copies past the time limit (counts and bytes), libraries with daily duplicate clean-up on, and verified jobs waiting in libraries that replace automatically. `needsConfirmation` is true when any is non-zero. Read-only. |
 | `GET` | `/api/settings/cleanup` | Preview files and bytes currently eligible under the saved cleanup policy without changing anything. |
 | `POST` | `/api/settings/cleanup` | Run the saved cleanup policy now. Body is the preview returned by `GET`; a changed preview returns `409`. Success returns the execution-time preview, processed count, and actual reclaimed bytes. |
-| `GET` | `/api/settings/export` | Export configuration snapshot. Contains provider secrets. |
+| `GET` | `/api/settings/export` | Export configuration snapshot. Tokens, API keys and Discord targets (whose URL is the credential) are left out unless `?includeSecrets=true`. Other URLs are written as entered. **Secrets are left out by default**, which changes existing automated backups: add `?includeSecrets=true` to keep them. |
 | `POST` | `/api/settings/import` | Validate and merge a configuration snapshot. A library's `targetFolder` is held to the same rule as on Save (outside every library the server would then have, the working space and Quarantine), and nothing is imported if one breaks it. A library with `moveOnComplete` is stored with `autoReplace` off. |
+
+Updating a watcher, notification target or Sonarr/Radarr connection to another scheme, host or port without its secret returns `400 connection.secretRequired`, as does testing a saved watcher against another address. Importing does the same job quietly: a snapshot that moves an entry and carries no secret for it clears the saved one. The result lists, in `missingSecrets`, enabled connections left without the token or key they need.
 
 New exports use configuration format version 4. This build accepts versions 1–4 and rejects newer
 formats. When an older backup omits a field, verification settings take the value from that backup's legacy global policy, or its defaults (for example, the VMAF gate off); audio quality reporting is off; and the newer audio, image and soundtrack quality controls keep the library's current values. New libraries retain their defaults.

@@ -247,6 +247,7 @@ export const pt: Messages = {
     api_notification_not_found: "Nenhum alvo de notificação com ID {id}.",
     api_notification_invalid: "Uma ou mais configurações de destino de notificação são inválidas.",
     api_arr_not_found: "Nenhuma conexão Sonarr/Radarr com ID {id}.",
+    api_secret_required: 'O endereço mudou. Introduza novamente a chave de API ou o token para que o guardado não seja enviado para outro servidor.',
     api_arr_invalid: "Uma ou mais configurações de conexão Sonarr/Radarr são inválidas.",
     api_arr_path_mapping_invalid: "Um mapeamento de caminhos precisa das duas pastas, cada uma como caminho completo sem \"..\".",
     api_plex_start_failed: "Não foi possível iniciar o login do Plex.",
@@ -259,6 +260,8 @@ export const pt: Messages = {
     api_quick_connect_check_failed: "Não foi possível verificar o Quick Connect."
   },
   auth: {
+    too_many_attempts: 'Demasiados tokens de administrador errados. Aguarde um minuto e tente novamente.',
+    sign_out: 'Terminar sessão',
     token_required: "É necessário token de administrador",
     token_label: "Token de administrador"
   },
@@ -1558,12 +1561,16 @@ filter_all: "Todos ({count})",
     add_target_btn: "Adicionar destino",
     backup_title: "Backup e restauração",
     backup_summary: "Exporta ou mescla a configuração do Optimisarr sem alterar mídia ou histórico de trabalhos.",
-    backup_desc: "Exporte suas configurações, bibliotecas de mídia, conexões de servidor de mídia e gerenciador de download e destinos de notificação para um arquivo JSON ou importe um. O arquivo inclui tokens de provedor e chaves API, portanto, armazene-o com segurança e nunca confirme ou compartilhe-o. Não inclui mídia, tarefas de processamento, substituições, quarentena ou histórico de reversão. A importação mescla em sua configuração atual (combinando bibliotecas de mídia por caminho e conexões/destinos por nome) e nunca exclui nada.",
+    backup_desc:
+      'Exporte as definições, bibliotecas, ligações a servidores multimédia e gestores de transferências e destinos de notificação para um ficheiro JSON, ou importe um. O ficheiro não inclui multimédia, tarefas, substituições, quarentena nem histórico de reversão. A importação é fundida com a configuração atual (bibliotecas por caminho, ligações/destinos por nome) e nunca elimina nada.',
+    export_include_secrets: 'Incluir tokens e chaves de API (necessário para um restauro completo; guarde o ficheiro em segurança)',
     export_config: "Exportar configuração",
     importing: "Importando…",
     import_config: "Importar configuração",
     export_done: "Configuração exportada. Inclui segredos do provedor; armazene o arquivo com segurança e nunca o envie ou compartilhe.",
+    export_done_no_secrets: 'Configuração exportada sem tokens nem chaves de API e sem destinos Discord. A importação mantém os segredos guardados se o endereço não mudar. Os outros URL são escritos tal como introduzidos.',
     import_done: "Importados {libraries} bibliotecas, {watchers} servidores de mídia, {targets} destinos, {arrs} conexões Sonarr/Radarr e {settings} configurações.",
+    import_missing_secrets: 'Estão ativos mas sem token nem chave de API; introduza-os novamente: {names}.',
     restart_setup_title: "Configuração inicial", restart_setup_desc: "Execute novamente as verificações guiadas. Todas as configurações e bibliotecas atuais são mantidas; nada é analisado, enfileirado ou alterado sem a sua escolha.",
     restart_setup: "Executar configuração novamente", restarting_setup: "Iniciando configuração…", restart_setup_confirm: "Executar a configuração novamente? As configurações e bibliotecas existentes serão mantidas."
   },

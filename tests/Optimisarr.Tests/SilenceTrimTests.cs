@@ -205,7 +205,7 @@ public sealed class SilenceTrimTests
     {
         var args = SilenceDetectCommandBuilder.Build("/music/a b.flac", -60, 2);
 
-        Assert.Equal(["-hide_banner", "-nostats", "-nostdin", "-progress", "pipe:2", "-i", "/music/a b.flac", "-map", "0:a:0",
+        Assert.Equal(["-hide_banner", "-nostats", "-nostdin", "-progress", "pipe:2", .. Optimisarr.Core.Library.MediaProbeService.InputRestrictions("/music/a b.flac"), "-i", "/music/a b.flac", "-map", "0:a:0",
             "-af", "silencedetect=noise=-60dB:d=2", "-f", "null", "-"], args);
     }
 

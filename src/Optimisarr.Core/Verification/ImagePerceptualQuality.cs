@@ -247,8 +247,8 @@ public sealed class ImagePerceptualQualityService
     internal static IReadOnlyList<string> BuildHeifDecodeArguments(
         string source, string outputPng, int? tileGridGroupIndex, string pixFmt) =>
         tileGridGroupIndex is { } groupIndex
-            ? ["-nostdin", "-hide_banner", "-v", "error", "-y", "-i", source, "-filter_complex", $"[0:g:{groupIndex}]null[outv]", "-map", "[outv]", "-frames:v", "1", "-pix_fmt", pixFmt, "-c:v", "png", outputPng]
-            : ["-nostdin", "-hide_banner", "-v", "error", "-y", "-i", source, "-map", "0:v:0", "-frames:v", "1", "-pix_fmt", pixFmt, "-c:v", "png", outputPng];
+            ? ["-nostdin", "-hide_banner", "-v", "error", "-y", .. MediaProbeService.InputRestrictions(source), "-i", source, "-filter_complex", $"[0:g:{groupIndex}]null[outv]", "-map", "[outv]", "-frames:v", "1", "-pix_fmt", pixFmt, "-c:v", "png", outputPng]
+            : ["-nostdin", "-hide_banner", "-v", "error", "-y", .. MediaProbeService.InputRestrictions(source), "-i", source, "-map", "0:v:0", "-frames:v", "1", "-pix_fmt", pixFmt, "-c:v", "png", outputPng];
 
     private static void DeleteQuietly(string? path)
     {

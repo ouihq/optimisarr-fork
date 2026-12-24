@@ -1,39 +1,38 @@
 import {
   api,
   AuthRequiredError,
-  clearAdminToken,
-  getAdminToken,
-  setAdminToken,
   setAuthRequiredHandler,
 } from '../api'
+import { forgetStoredAdminToken, storedAdminToken } from '../stored-admin-token'
 
 function createAuth() {
   let checked = $state(false)
   let required = $state(false)
-  let token = $state<string | null>(getAdminToken())
+  let signedIn = $state(false)
   let error = $state<string | null>(null)
   let checking = $state(false)
-
-  function forget() {
-    clearAdminToken()
-    token = null
-  }
 
   function requireLogin() {
     required = true
     checked = true
-    forget()
+    signedIn = false
     error = 'Enter the Optimisarr admin token to continue.'
   }
 
   async function check() {
     checking = true
+    const stored = storedAdminToken()
     try {
       const status = await api.authStatus()
       required = status.required
-      token = getAdminToken()
-      if (required && token) {
+      if (!required) forgetStoredAdminToken()
+      if (required && stored) {
+        await login(stored)
+        return
+      }
+      if (required) {
         await api.settings()
+        signedIn = true
       }
       error = null
     } catch (err) {
@@ -54,14 +53,15 @@ function createAuth() {
     }
 
     checking = true
-    setAdminToken(trimmed)
-    token = trimmed
-
     try {
-      await api.settings()
+      await api.signIn(trimmed)
+      forgetStoredAdminToken()
+      signedIn = true
       error = null
     } catch (err) {
-      forget()
+      signedIn = false
+      // Refused outright: keeping it would only repeat the refusal. Throttled or offline: keep it.
+      if (err instanceof AuthRequiredError && trimmed === storedAdminToken()) forgetStoredAdminToken()
       error = err instanceof AuthRequiredError
         ? 'That admin token was not accepted.'
         : err instanceof Error ? err.message : 'Unable to sign in'
@@ -70,20 +70,26 @@ function createAuth() {
     }
   }
 
+  async function signOut() {
+    await api.signOut()
+    // Drops every live connection and cached page along with the session.
+    location.reload()
+  }
+
   setAuthRequiredHandler(requireLogin)
 
   return {
     check,
     login,
-    forget,
+    signOut,
     get checked() {
       return checked
     },
     get required() {
       return required
     },
-    get token() {
-      return token
+    get signedIn() {
+      return signedIn
     },
     get error() {
       return error
@@ -92,7 +98,7 @@ function createAuth() {
       return checking
     },
     get canUseApp() {
-      return checked && (!required || token !== null)
+      return checked && (!required || signedIn)
     },
   }
 }

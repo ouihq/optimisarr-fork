@@ -1,3 +1,4 @@
+using Optimisarr.Core.Library;
 using Optimisarr.Core.Tools;
 using System.Diagnostics;
 
@@ -18,8 +19,9 @@ public sealed class SubtitleTimelineProbe(string ffprobe)
                 RedirectStandardOutput = true, RedirectStandardError = true
             }
         };
-        foreach (var argument in new[] { "-v", "error", "-select_streams", "s", "-show_entries",
-                     "packet=stream_index,pts_time,duration_time", "-of", "csv=p=0", path })
+        string[] arguments = ["-v", "error", .. MediaProbeService.InputRestrictions(path), "-select_streams", "s", "-show_entries",
+            "packet=stream_index,pts_time,duration_time", "-of", "csv=p=0", path];
+        foreach (var argument in arguments)
             process.StartInfo.ArgumentList.Add(argument);
         using var trace = ToolTrace.Start(process.StartInfo);
         process.Start();

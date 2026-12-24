@@ -1,3 +1,5 @@
+using Optimisarr.Core.Library;
+
 namespace Optimisarr.Api.Queue;
 
 /// <summary>
@@ -22,6 +24,7 @@ internal static class PreviewReferenceClipCommandBuilder
             args.Add(start.ToString());
         }
 
+        args.AddRange(MediaProbeService.InputRestrictions(inputPath));
         args.Add("-i");
         args.Add(inputPath);
         args.Add("-t");
@@ -50,6 +53,7 @@ internal static class PreviewReferenceClipCommandBuilder
             args.Add(start.ToString());
         }
 
+        args.AddRange(MediaProbeService.InputRestrictions(inputPath));
         args.Add("-i");
         args.Add(inputPath);
         args.Add("-t");

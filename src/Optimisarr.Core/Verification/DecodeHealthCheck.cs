@@ -1,3 +1,4 @@
+using Optimisarr.Core.Library;
 using Optimisarr.Core.Tools;
 using System.Diagnostics;
 
@@ -102,7 +103,7 @@ public sealed class DecodeHealthCheck
     internal static string[] BuildArguments(string path) =>
     [
         "-nostdin", "-v", "error", "-nostats", "-progress", "pipe:1",
-        "-threads", "4", "-i", path,
+        "-threads", "4", .. MediaProbeService.InputRestrictions(path), "-i", path,
         "-map", "0:V?", "-map", "0:a?",
         // A coarse null-output clock can invent duplicate DTS for valid decoded pictures.
         // Preserve their source clock and cadence; the packet timestamp gate remains separate.

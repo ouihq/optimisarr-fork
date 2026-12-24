@@ -1,3 +1,4 @@
+using Optimisarr.Core.Library;
 using System.Globalization;
 using Optimisarr.Core.Queue;
 
@@ -366,6 +367,7 @@ public static class QualityScoreCommandBuilder
         }
         AppendInputAcceleration(arguments, acceleration);
         // libvmaf requires distorted first and reference second.
+        arguments.AddRange(MediaProbeService.InputRestrictions(distortedPath));
         arguments.AddRange(["-threads", boundedThreads.ToString(CultureInfo.InvariantCulture)]);
         arguments.Add("-i");
         arguments.Add(distortedPath);
@@ -378,6 +380,7 @@ public static class QualityScoreCommandBuilder
             arguments.Add(FormatSeconds(referenceInputStart.Value));
         }
         AppendInputAcceleration(arguments, acceleration);
+        arguments.AddRange(MediaProbeService.InputRestrictions(referencePath));
         arguments.AddRange(["-threads", boundedThreads.ToString(CultureInfo.InvariantCulture)]);
         arguments.Add("-i");
         arguments.Add(referencePath);

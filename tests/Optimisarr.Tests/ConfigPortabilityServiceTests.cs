@@ -1142,10 +1142,80 @@ public sealed class ConfigPortabilityServiceTests : IDisposable
         Assert.Contains("not a path this server can use", Assert.Single(result.Errors));
     }
 
+    [Fact]
+    public async Task Importing_a_new_address_without_a_secret_drops_the_saved_one()
+    {
+        await using (var db = CreateDb())
+        {
+            db.ActivityWatchers.Add(new ActivityWatcher { Name = "Moved", BaseUrl = "http://plex:32400", ApiToken = "watcher-secret" });
+            db.ArrConnections.Add(new ArrConnection { Name = "Moved", BaseUrl = "http://radarr:7878", ApiKey = "arr-secret" });
+            db.NotificationTargets.Add(new NotificationTarget { Name = "Moved", Url = "http://ntfy/topic", Token = "target-secret" });
+            await db.SaveChangesAsync();
+        }
+        var saved = await ExportAsync();
+
+        var moved = await ImportAsync(saved with
+        {
+            ActivityWatchers = [saved.ActivityWatchers[0] with { BaseUrl = "http://other:32400", ApiToken = null }],
+            ArrConnections = [saved.ArrConnections[0] with { BaseUrl = "http://other:7878", ApiKey = null }],
+            NotificationTargets = [saved.NotificationTargets[0] with { Url = "http://other/topic", Token = null }]
+        });
+
+        Assert.True(moved.Applied);
+        Assert.Equal(["Moved", "Moved", "Moved"], moved.MissingSecrets);
+
+        await using var check = CreateDb();
+        Assert.Null((await check.ActivityWatchers.SingleAsync()).ApiToken);
+        Assert.Null((await check.ArrConnections.SingleAsync()).ApiKey);
+        Assert.Null((await check.NotificationTargets.SingleAsync()).Token);
+    }
+
+    [Fact]
+    public async Task A_backup_without_secrets_keeps_saved_ones_only_for_an_unchanged_address()
+    {
+        await using (var db = CreateDb())
+        {
+            db.ActivityWatchers.Add(new ActivityWatcher { Name = "Plex", BaseUrl = "http://plex:32400", ApiToken = "watcher-secret" });
+            db.ArrConnections.Add(new ArrConnection { Name = "Radarr", BaseUrl = "http://radarr:7878", ApiKey = "arr-secret" });
+            db.NotificationTargets.Add(new NotificationTarget
+            { Name = "Chat", Type = NotificationType.Discord, Url = "https://discord.example/api/webhooks/1/hook-secret" });
+            await db.SaveChangesAsync();
+        }
+
+        ConfigSnapshot redacted;
+        await using (var db = CreateDb())
+        {
+            redacted = await new ConfigPortabilityService(db, new SettingsStore(db), _clock)
+                .ExportAsync(includeSecrets: false, CancellationToken.None);
+        }
+
+        Assert.Null(Assert.Single(redacted.ActivityWatchers).ApiToken);
+        Assert.Null(Assert.Single(redacted.ArrConnections).ApiKey);
+        Assert.Empty(redacted.NotificationTargets);
+
+        Assert.True((await ImportAsync(redacted)).Applied);
+        await using (var db = CreateDb())
+        {
+            Assert.Equal("watcher-secret", (await db.ActivityWatchers.SingleAsync()).ApiToken);
+            Assert.Equal("arr-secret", (await db.ArrConnections.SingleAsync()).ApiKey);
+        }
+
+        Assert.True((await ImportAsync(redacted with
+        {
+            ActivityWatchers = [redacted.ActivityWatchers[0] with { BaseUrl = "http://other:32400" }],
+            ArrConnections = [redacted.ArrConnections[0] with { BaseUrl = "http://other:7878" }]
+        })).Applied);
+        await using (var db = CreateDb())
+        {
+            Assert.Null((await db.ActivityWatchers.SingleAsync()).ApiToken);
+            Assert.Null((await db.ArrConnections.SingleAsync()).ApiKey);
+        }
+    }
+
     private async Task<ConfigSnapshot> ExportAsync()
     {
         await using var db = CreateDb();
-        return await new ConfigPortabilityService(db, new SettingsStore(db), _clock).ExportAsync(CancellationToken.None);
+        return await new ConfigPortabilityService(db, new SettingsStore(db), _clock).ExportAsync(includeSecrets: true, CancellationToken.None);
     }
 
     private async Task<ConfigImportResult> ImportAsync(ConfigSnapshot snapshot)

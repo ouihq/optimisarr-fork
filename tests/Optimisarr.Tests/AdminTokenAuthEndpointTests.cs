@@ -549,11 +549,11 @@ public sealed class AdminTokenAuthEndpointTests
     }
 
     [Fact]
-    public async Task A_valid_bearer_request_establishes_an_httponly_media_session()
+    public async Task Signing_in_with_the_token_establishes_an_httponly_media_session()
     {
         var client = _api.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TokenedApi.Token);
-        using var login = await client.GetAsync("/api/settings");
+        using var login = await client.PostAsync("/api/auth/session", content: null);
         var setCookie = login.Headers.GetValues("Set-Cookie").Single();
         var cookiePair = setCookie.Split(';', 2)[0];
 
