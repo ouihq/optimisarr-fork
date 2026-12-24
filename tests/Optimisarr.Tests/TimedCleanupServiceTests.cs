@@ -711,6 +711,31 @@ public sealed class TimedCleanupServiceTests : IDisposable
         return job.Id;
     }
 
+    [Theory]
+    [InlineData("ORIGINAL", false)]
+    [InlineData("OUTPUT!", true)]
+    [InlineData("ORIGINAL-DATA", true)]
+    public async Task An_original_is_purged_only_when_the_library_file_is_not_an_incomplete_copy_of_it(
+        string libraryContent, bool purges)
+    {
+        await SetRetentionDaysAsync(7);
+        var libraryPath = Path.Combine(_trashDir, "library.mkv");
+        await File.WriteAllTextAsync(libraryPath, libraryContent);
+        var (expiredId, expiredPath) = await SeedQuarantinedAsync(DateTimeOffset.UtcNow.AddDays(-8));
+        var (approvedId, approvedPath) = await SeedQuarantinedAsync(DateTimeOffset.UtcNow);
+        await using (var db = new OptimisarrDbContext(_options))
+        {
+            await db.Replacements.ExecuteUpdateAsync(set => set.SetProperty(r => r.FinalPath, libraryPath));
+        }
+
+        Assert.Equal(purges ? 1 : 0, await PurgeAsync());
+        Assert.Equal(purges ? ReplacementResultKind.Success : ReplacementResultKind.Invalid, (await PurgeOneAsync(approvedId)).Kind);
+
+        Assert.Equal(!purges, File.Exists(expiredPath));
+        Assert.Equal(!purges, File.Exists(approvedPath));
+        Assert.Equal(purges ? ReplacementStatus.Purged : ReplacementStatus.Replaced, await StatusOfAsync(expiredId));
+    }
+
     private async Task<(int Id, string QuarantinePath)> SeedQuarantinedAsync(
         DateTimeOffset replacedAt,
         ReplacementStatus status = ReplacementStatus.Replaced)

@@ -151,6 +151,39 @@ public sealed class FileMoverTests : IDisposable
         Assert.False(File.Exists(destination));
     }
 
+    [PosixFact]
+    public void A_read_only_file_can_be_copied_across_filesystems()
+    {
+        var source = Path.Combine(_dir, "source.bin");
+        var destination = Path.Combine(_dir, "dest.bin");
+        File.WriteAllText(source, "payload");
+        File.SetAttributes(source, FileAttributes.ReadOnly);
+
+        FileMover.CopyVerifyDelete(source, destination);
+
+        Assert.Equal("payload", File.ReadAllText(destination));
+        Assert.False(File.Exists(source));
+    }
+
+    [Fact]
+    public void A_cross_filesystem_copy_never_appears_under_its_final_name_before_it_is_verified()
+    {
+        var source = Path.Combine(_dir, "source.bin");
+        var destination = Path.Combine(_dir, new string('n', 250) + ".mkv");
+        File.WriteAllText(source, "payload");
+        File.WriteAllText(FileMover.PartialCopyPath(destination), "left by a crash");
+
+        FileMover.CopyVerifyDelete(source, destination, (from, copy) =>
+        {
+            Assert.False(File.Exists(destination));
+            Assert.True(File.Exists(from));
+            FileMover.VerifyCopiedContent(from, copy);
+        });
+
+        Assert.Equal("payload", File.ReadAllText(destination));
+        Assert.Equal([destination], Directory.GetFiles(_dir));
+    }
+
     private static string? DeviceOf(string path) =>
         Optimisarr.Api.Library.ExactFileIdentity.Read(path)?.Split(':') is ["linux", var major, var minor, _] ? $"{major}:{minor}" : null;
 

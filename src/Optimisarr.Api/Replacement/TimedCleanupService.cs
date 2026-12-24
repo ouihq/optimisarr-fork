@@ -335,6 +335,13 @@ public sealed class TimedCleanupService
             using var held = await FileMutationGuard.TryAcquireAsync(_db, _claims, replacement.MediaFileId,
                 [replacement.OriginalPath, path, replacement.FinalPath], cancellationToken);
             if (held is null) continue;
+            if (LibraryFileIsPartOfOriginal(replacement))
+            {
+                _logger.LogWarning(
+                    "Kept quarantined original for replacement {ReplacementId}: {FinalPath} is an incomplete copy of it",
+                    replacement.Id, replacement.FinalPath);
+                continue;
+            }
 
             var bytes = DeleteQuarantinedOriginal(path);
             replacement.Status = ReplacementStatus.Purged;
@@ -458,6 +465,9 @@ public sealed class TimedCleanupService
             [replacement.OriginalPath, replacement.QuarantinePath, replacement.FinalPath], cancellationToken);
         if (held is null)
             return ReplacementActionResult.Deferred("This file is reserved by another operation. Resolve or finish that operation before purging it.");
+        if (LibraryFileIsPartOfOriginal(replacement))
+            return ReplacementActionResult.Invalid(
+                $"{replacement.FinalPath} is an incomplete copy of the original. The original was kept; roll back to restore it.");
 
         DeleteQuarantinedOriginal(replacement.QuarantinePath);
         replacement.Status = ReplacementStatus.Purged;
@@ -468,6 +478,29 @@ public sealed class TimedCleanupService
         _logger.LogInformation(
             "Purged quarantined original for replacement {ReplacementId} on operator approval", replacementId);
         return ReplacementActionResult.Ok(replacement);
+    }
+
+    /// <summary>
+    /// An interrupted restore can leave the first part of the original at the library path, and the
+    /// quarantined original is then the only good copy. Any other file differs within its first bytes.
+    /// </summary>
+    private static bool LibraryFileIsPartOfOriginal(Optimisarr.Data.Replacement replacement)
+    {
+        if (!File.Exists(replacement.FinalPath) || !File.Exists(replacement.QuarantinePath)) return false;
+        using var library = File.OpenRead(replacement.FinalPath);
+        using var original = File.OpenRead(replacement.QuarantinePath);
+        if (library.Length >= original.Length) return false;
+
+        var libraryBytes = new byte[1 << 20];
+        var originalBytes = new byte[1 << 20];
+        int read;
+        while ((read = library.ReadAtLeast(libraryBytes, libraryBytes.Length, throwOnEndOfStream: false)) > 0)
+        {
+            original.ReadExactly(originalBytes, 0, read);
+            if (!libraryBytes.AsSpan(0, read).SequenceEqual(originalBytes.AsSpan(0, read))) return false;
+        }
+
+        return true;
     }
 
     private bool TryDeleteFailedOutput(string path)
