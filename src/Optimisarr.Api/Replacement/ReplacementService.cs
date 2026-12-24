@@ -992,6 +992,13 @@ public sealed class ReplacementService
                 && File.Exists(replacement.QuarantinePath)
                 && RemoveFailedRollbackOriginalCopy(replacement))
             {
+                RestoreStagedOutput(stagedOutputPath, replacement.FinalPath);
+            }
+
+            if (File.Exists(replacement.FinalPath)
+                && File.Exists(replacement.QuarantinePath)
+                && !File.Exists(RollbackStagingPath(replacement)))
+            {
                 replacement.Status = ReplacementStatus.Replaced;
                 await _db.SaveChangesAsync(cancellationToken);
             }
@@ -1332,9 +1339,16 @@ public sealed class ReplacementService
             return true;
         }
 
-        if (quarantineExists
-            && File.Exists(replacement.FinalPath)
-            && RemoveFailedRollbackOriginalCopy(replacement))
+        if (quarantineExists)
+            FileMover.TryDelete(FileMover.PartialCopyPath(replacement.OriginalPath));
+
+        if (quarantineExists && File.Exists(replacement.FinalPath) && !RemoveFailedRollbackOriginalCopy(replacement))
+        {
+            LogUnrecoverablePending(replacement);
+            return false;
+        }
+
+        if (quarantineExists && File.Exists(replacement.FinalPath))
         {
             replacement.Status = ReplacementStatus.Replaced;
             await _db.SaveChangesAsync(cancellationToken);
@@ -1497,10 +1511,28 @@ public sealed class ReplacementService
     private static string RollbackStagingPath(ReplacementEntity replacement) =>
         replacement.FinalPath + $".optimisarr-rollback-{replacement.Id}.tmp";
 
+    private static bool HasSameContent(string first, string second)
+    {
+        try
+        {
+            FileMover.VerifyCopiedContent(first, second);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     private bool RemoveFailedRollbackOriginalCopy(ReplacementEntity replacement)
     {
-        if (string.Equals(replacement.OriginalPath, replacement.FinalPath, StringComparison.Ordinal)
-            || !File.Exists(replacement.OriginalPath))
+        // With an unchanged file name both paths are the same. Once the output has been staged, the file
+        // there is a copy of the original that may be incomplete, unless a crash while staging left the
+        // output under both names.
+        var stagedOutputPath = RollbackStagingPath(replacement);
+        var isStillTheOutput = string.Equals(replacement.OriginalPath, replacement.FinalPath, StringComparison.Ordinal)
+            && (!File.Exists(stagedOutputPath) || HasSameContent(stagedOutputPath, replacement.FinalPath));
+        if (isStillTheOutput || !File.Exists(replacement.OriginalPath))
         {
             return true;
         }

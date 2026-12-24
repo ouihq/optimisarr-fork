@@ -1739,6 +1739,31 @@ public sealed class ReplacementServiceTests : IDisposable
         Assert.Equal(ReplacementStatus.Replaced, (await db.Replacements.SingleAsync()).Status);
     }
 
+    [Theory]
+    [InlineData("ORIG", false)]
+    [InlineData("ORIGINAL", true)]
+    [InlineData("NEW", true)]
+    public async Task Recovery_never_accepts_a_restored_copy_as_the_output_when_the_name_is_unchanged(
+        string copyAtLibraryPath, bool recovers)
+    {
+        var (originalPath, outputPath) = WriteFiles("Same.mkv", "Same-output.mkv", "ORIGINAL", "NEW");
+        var jobId = await SeedReadyJobAsync(originalPath, outputPath, verificationPassed: true);
+        var replacement = (await ReplaceAsync(jobId)).Replacement!;
+        Assert.Equal(replacement.OriginalPath, replacement.FinalPath);
+        var stagedPath = replacement.FinalPath + $".optimisarr-rollback-{replacement.Id}.tmp";
+        File.Move(replacement.FinalPath, stagedPath);
+        File.WriteAllText(replacement.OriginalPath, copyAtLibraryPath);
+        await SetReplacementStatusAsync(replacement.Id, ReplacementStatus.RollbackPending);
+
+        await using var db = new OptimisarrDbContext(_options);
+        await NewService(db).RecoverPendingAsync(CancellationToken.None);
+
+        Assert.Equal("ORIGINAL", File.ReadAllText(replacement.QuarantinePath));
+        Assert.Equal("NEW", File.ReadAllText(recovers ? replacement.FinalPath : stagedPath));
+        Assert.Equal(recovers ? ReplacementStatus.Replaced : ReplacementStatus.RollbackPending,
+            (await db.Replacements.SingleAsync()).Status);
+    }
+
     [Fact]
     public async Task Recovery_finalizes_a_rollback_when_the_original_was_already_restored()
     {
