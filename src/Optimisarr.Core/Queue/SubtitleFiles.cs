@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Optimisarr.Core.Library;
 using Optimisarr.Core.Rules;
 
 namespace Optimisarr.Core.Queue;
@@ -96,7 +97,7 @@ public static partial class SubtitleFiles
             arguments.AddRange(["-itsoffset", plan.OffsetSeconds.ToString("0.#########", CultureInfo.InvariantCulture)]);
         }
 
-        arguments.AddRange(["-i", sourcePath]);
+        arguments.AddRange([.. MediaProbeService.InputRestrictions(sourcePath), "-i", sourcePath]);
         for (var index = 0; index < plan.Files.Count; index++)
         {
             var file = plan.Files[index];

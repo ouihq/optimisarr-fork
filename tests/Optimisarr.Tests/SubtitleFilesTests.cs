@@ -110,7 +110,8 @@ public sealed class SubtitleFilesTests
         var arguments = SubtitleFiles.BuildArguments("/films/-odd name.mkv", plan, ["/t/0", "/t/1", "/t/2"]);
 
         Assert.Equal(
-            ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-xerror", "-n", "-itsoffset", "0.25", "-i", "/films/-odd name.mkv",
+            ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-xerror", "-n", "-itsoffset", "0.25",
+             .. MediaProbeService.InputRestrictions("/films/-odd name.mkv"), "-i", "/films/-odd name.mkv",
              "-map", "0:s:0", "-c:s", "copy", "-f", "srt", "/t/0",
              "-map", "0:s:2", "-c:s", "subrip", "-f", "srt", "/t/1",
              "-map", "0:s:3", "-c:s", "copy", "-f", "ass", "/t/2"],
