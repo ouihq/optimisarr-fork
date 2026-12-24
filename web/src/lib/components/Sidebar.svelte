@@ -3,6 +3,7 @@
   import { activity } from '../stores/activity.svelte'
   import { counts } from '../stores/counts.svelte'
   import { api } from '../api'
+  import { auth } from '../stores/auth.svelte'
   import { i18n, t } from '../i18n/i18n.svelte'
   import { showsActiveWork } from '../route-meta'
   import BrandMark from './BrandMark.svelte'
@@ -189,6 +190,11 @@
         <span id="sidebar-theme-mode" class="sr-only">{i18n.m.nav[`theme_${theme.mode}`]}</span>
     </button>
     <LanguageSelect compact opensUp />
+    {#if auth.required}
+      <button class="btn btn-ghost px-2" onclick={() => void auth.signOut().catch(() => {})} title={i18n.m.auth.sign_out} aria-label={i18n.m.auth.sign_out}>
+        <Icon name="sign-out" class="h-5 w-5" />
+      </button>
+    {/if}
     {#if onOpenShortcuts}
       <!-- Desktop only: a phone has no keyboard to take shortcuts from. -->
       <button class="btn btn-ghost hidden px-2 md:inline-flex" onclick={onOpenShortcuts} title={`${i18n.m.shortcuts.open_button} (?)`} aria-label={i18n.m.shortcuts.open_button} data-open-shortcuts>

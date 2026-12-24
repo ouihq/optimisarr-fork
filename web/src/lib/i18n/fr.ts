@@ -260,6 +260,7 @@ export const fr: Messages = {
     api_quick_connect_check_failed: 'Impossible de vérifier Quick Connect.',
   },
   auth: {
+    sign_out: 'Se déconnecter',
     token_required: 'Jeton administrateur requis',
     token_label: 'Jeton administrateur',
   },

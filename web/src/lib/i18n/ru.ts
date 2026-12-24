@@ -260,6 +260,7 @@ export const ru: Messages = {
     api_quick_connect_check_failed: "Не удалось проверить быстрое подключение."
   },
   auth: {
+    sign_out: 'Выйти',
     token_required: "Требуется токен администратора",
     token_label: "Токен администратора"
   },

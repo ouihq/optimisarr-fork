@@ -262,6 +262,7 @@ export const en = {
     api_quick_connect_check_failed: 'Could not check Quick Connect.',
   },
   auth: {
+    sign_out: 'Sign out',
     token_required: 'Admin token required',
     token_label: 'Admin token',
   },

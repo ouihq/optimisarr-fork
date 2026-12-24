@@ -248,6 +248,12 @@ builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.BrotliCompre
 builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(
     options => options.Level = System.IO.Compression.CompressionLevel.Fastest);
 
+// Created only when a token is configured; without one there is nothing to sign in to.
+if (AdminTokenAuth.Required(adminToken))
+{
+    builder.Services.AddSingleton(new AdminSessions(Path.Combine(configDirectory, "admin-sessions.json"), adminToken!));
+}
+
 var app = builder.Build();
 app.Services.GetRequiredService<LogFileLoggerProvider>().WriteTo(app.Services.GetRequiredService<JobLogStore>());
 
@@ -321,29 +327,20 @@ app.Use(async (context, next) =>
         return;
     }
 
-    if (AdminTokenAuth.IsAuthorized(context.Request, adminToken!))
+    async Task Refuse(int status, string code, string message)
     {
-        if (AdminTokenAuth.HasBearerToken(context.Request))
-        {
-            // Media elements cannot attach an Authorization header. Establish an HttpOnly,
-            // same-site cookie from a successful bearer request so their plain content URLs stay
-            // authenticated without putting the admin token in query strings or browser history.
-            var forwardedScheme = context.Request.Headers["X-Forwarded-Proto"]
-                .ToString()
-                .Split(',', 2)[0]
-                .Trim();
-            var secureCookie = context.Request.IsHttps
-                || string.Equals(forwardedScheme, "https", StringComparison.OrdinalIgnoreCase);
-            AdminTokenAuth.SetSessionCookie(context.Response, adminToken!, secureCookie);
-        }
-        await next();
+        context.Response.StatusCode = status;
+        await context.Response.WriteAsJsonAsync(new ApiError(code, message), context.RequestAborted);
+    }
+
+    var suppliedToken = AdminTokenAuth.SuppliedToken(context.Request);
+    if (!AdminTokenAuth.IsAuthorized(context.Request, adminToken!, context.RequestServices.GetRequiredService<AdminSessions>()))
+    {
+        await Refuse(StatusCodes.Status401Unauthorized, "auth.required", "Admin token required.");
         return;
     }
 
-    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-    await context.Response.WriteAsJsonAsync(
-        new ApiError("auth.required", "Admin token required."),
-        context.RequestAborted);
+    await next();
 });
 
 app.Use(async (context, next) =>

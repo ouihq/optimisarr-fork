@@ -260,6 +260,7 @@ export const es: Messages = {
     api_quick_connect_check_failed: 'No se pudo comprobar Quick Connect.',
   },
   auth: {
+    sign_out: 'Cerrar sesión',
     token_required: 'Token de administrador requerido',
     token_label: 'Token de administrador',
   },

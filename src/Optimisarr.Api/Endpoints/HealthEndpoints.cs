@@ -76,6 +76,37 @@ internal static class HealthEndpoints
         }))
         .WithName("GetAuthStatus");
 
+        // Exchanges the admin token for a browser session, so the browser never has to keep the token.
+        // A session cannot mint another one: the token itself must be presented.
+        app.MapPost("/api/auth/session", (HttpContext context) =>
+        {
+            if (context.RequestServices.GetService<AdminSessions>() is not { } sessions)
+            {
+                return Results.NoContent();
+            }
+            if (AdminTokenAuth.SuppliedToken(context.Request) is null)
+            {
+                return ApiErrors.BadRequest("auth.tokenRequired", "Send the admin token to sign in.");
+            }
+            AdminTokenAuth.SetSessionCookie(context.Response, sessions, sessions.Create(), AdminTokenAuth.IsSecure(context.Request));
+            return Results.NoContent();
+        })
+        .WithName("SignIn");
+
+        app.MapDelete("/api/auth/session", (HttpContext context) =>
+        {
+            if (context.RequestServices.GetService<AdminSessions>() is { } sessions)
+            {
+                foreach (var (secure, name, id) in AdminTokenAuth.PresentedSessions(context.Request, sessions))
+                {
+                    sessions.Revoke(id);
+                    AdminTokenAuth.ClearSessionCookie(context.Response, name, secure);
+                }
+            }
+            return Results.NoContent();
+        })
+        .WithName("SignOut");
+
         app.MapSettingsEndpoints();
 
         app.MapSetupEndpoints(configDirectory);

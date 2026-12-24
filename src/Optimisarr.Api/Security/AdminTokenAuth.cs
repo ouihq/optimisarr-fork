@@ -39,40 +39,47 @@ public static class AdminTokenAuth
         path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
         || path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase);
 
-    public static bool IsAuthorized(HttpRequest request, string configuredToken)
+    public static bool IsAuthorized(HttpRequest request, string configuredToken, AdminSessions sessions) =>
+        SuppliedToken(request) is { } supplied
+            ? FixedTimeEquals(supplied, configuredToken)
+            : PresentedSessions(request, sessions).Any(cookie => sessions.IsValid(cookie.Id));
+
+    /// <summary>
+    /// This install's session cookies on the request. Both names are read, because behind a proxy the
+    /// scheme seen here can differ between a page and its WebSocket.
+    /// </summary>
+    public static IEnumerable<(bool Secure, string Name, string Id)> PresentedSessions(HttpRequest request, AdminSessions sessions)
     {
-        var bearer = TokenFromAuthorizationHeader(request);
-        if (bearer is not null)
+        foreach (var secure in new[] { false, true })
         {
-            return FixedTimeEquals(bearer, configuredToken);
+            var name = sessions.CookieName(secure);
+            if (request.Cookies.TryGetValue(name, out var id)) yield return (secure, name, id);
         }
-
-        var hubQuery = TokenFromHubQueryString(request);
-        if (hubQuery is not null)
-        {
-            return FixedTimeEquals(hubQuery, configuredToken);
-        }
-
-        return request.Cookies.TryGetValue(SessionCookie, out var session)
-            && FixedTimeEquals(session, SessionValue(configuredToken));
     }
 
-    public static bool HasBearerToken(HttpRequest request) =>
-        TokenFromAuthorizationHeader(request) is not null;
+    /// <summary>The admin token this request presents itself, as opposed to relying on a cookie.</summary>
+    public static string? SuppliedToken(HttpRequest request) =>
+        TokenFromAuthorizationHeader(request) ?? TokenFromHubQueryString(request);
 
-    public static void SetSessionCookie(HttpResponse response, string configuredToken, bool secure)
+    public static void SetSessionCookie(HttpResponse response, AdminSessions sessions, string sessionId, bool secure)
     {
-        response.Cookies.Append(
-            SessionCookie,
-            SessionValue(configuredToken),
-            new CookieOptions
-            {
-                HttpOnly = true,
-                Secure = secure,
-                SameSite = SameSiteMode.Strict,
-                Path = "/"
-            });
+        var options = CookieOptions(secure);
+        options.MaxAge = AdminSessions.Lifetime;
+        response.Cookies.Append(sessions.CookieName(secure), sessionId, options);
     }
+
+    public static void ClearSessionCookie(HttpResponse response, string name, bool secure) =>
+        response.Cookies.Delete(name, CookieOptions(secure));
+
+    public static bool IsSecure(HttpRequest request) =>
+        request.IsHttps
+        || string.Equals(
+            request.Headers["X-Forwarded-Proto"].ToString().Split(',', 2)[0].Trim(),
+            "https",
+            StringComparison.OrdinalIgnoreCase);
+
+    private static CookieOptions CookieOptions(bool secure) =>
+        new() { HttpOnly = true, Secure = secure, SameSite = SameSiteMode.Strict, Path = "/" };
 
     private static string? TokenFromAuthorizationHeader(HttpRequest request)
     {
@@ -101,7 +108,4 @@ public static class AdminTokenAuth
         var expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes(expected));
         return CryptographicOperations.FixedTimeEquals(suppliedHash, expectedHash);
     }
-
-    private static string SessionValue(string configuredToken) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(configuredToken)));
 }

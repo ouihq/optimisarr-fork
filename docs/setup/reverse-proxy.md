@@ -37,12 +37,12 @@ curl -H "Authorization: Bearer change-this-long-random-token" \
   https://optimisarr.example.com/api/settings
 ```
 
-After the UI validates a bearer token, Optimisarr issues a derived HttpOnly,
-same-site session cookie for native `<video>`, `<audio>`, and `<img>` requests,
-which cannot attach bearer headers. Media URLs never contain the admin token.
-The cookie is marked Secure when the request reaches Optimisarr as HTTPS; keep
-the application behind HTTPS for remote access and forward the original scheme
-correctly through the proxy.
+The web UI sends the token once, to sign in, and then uses a random HttpOnly,
+same-site session cookie that lasts 30 days; **Sign out** revokes it. Each install
+and scheme has its own cookie name, so several instances on one host do not sign
+each other out. The cookie is marked Secure when the request reaches Optimisarr as
+HTTPS, so forward the original scheme. Because it is `SameSite=Strict`, signing in
+inside an iframe on another site does not work.
 
 ## Caddy
 

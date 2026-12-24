@@ -35,7 +35,7 @@ Common status codes:
 | `200` | Request succeeded and usually returned JSON. |
 | `204` | Delete-style request succeeded with no response body. |
 | `400` | Request body or query value was invalid. |
-| `401` | `OPTIMISARR_ADMIN_TOKEN` is set and the request did not include the correct token. |
+| `401` | `OPTIMISARR_ADMIN_TOKEN` is set and the request did not include the correct token or a live session. |
 | `404` | Requested library, media file, job, preview, exclusion, or replacement was not found. |
 | `409` | The requested action is not allowed in the current state. |
 | `503` | Readiness failed; check the response detail before starting work. |
@@ -64,11 +64,16 @@ curl -fsS -H "Authorization: Bearer change-this-long-random-token" \
   http://localhost:8787/api/settings
 ```
 
-The SignalR hub at `/hubs/jobs` accepts the same token through its WebSocket
-`access_token` query parameter. Ordinary `/api` routes reject query tokens. A
-successful bearer-authenticated API request also establishes a derived HttpOnly,
-same-site session cookie so native browser media requests can authenticate
-without placing the admin token in their URLs.
+The SignalR hub at `/hubs/jobs` also accepts the token through its WebSocket
+`access_token` query parameter. Ordinary `/api` routes reject query tokens.
+
+### Browser sessions
+
+The web UI does not keep the admin token. `POST /api/auth/session`, sent with the
+bearer token, returns a random HttpOnly, same-site session cookie (named per install and per scheme) that lasts 30
+days, and `DELETE /api/auth/session` revokes it. The server keeps sessions in
+`admin-sessions.json` in the config directory, so they survive a restart; changing
+`OPTIMISARR_ADMIN_TOKEN` ends all of them. Bearer requests are not given a cookie.
 
 ## Common Recipes
 
@@ -201,6 +206,8 @@ exists in quarantine.
 | `GET` | `/api/health` | Liveness check: the web process is responding. |
 | `GET` | `/api/ready` | Readiness check: database, writable paths, FFmpeg, and ffprobe are usable. |
 | `GET` | `/api/auth/status` | Authentication discovery: whether `OPTIMISARR_ADMIN_TOKEN` is configured. |
+| `POST` | `/api/auth/session` | Exchange the bearer admin token for a session cookie (`204`). |
+| `DELETE` | `/api/auth/session` | Sign out: revoke the session and clear the cookie (`204`). |
 | `GET` | `/api/diagnostics` | Admin support snapshot: version, environment, settings, library and integration summaries, stats, failure summary, and recent failed job logs (read from job log files, with fallback to legacy `ProcessLog` for pre-upgrade jobs). Assembled from non-secret data only (no tokens, API keys, or webhook URLs). Protected by the admin token when one is set. |
 | `GET` | `/api/settings/logging` | Current logging settings (`level`, `folder`, `keepDays`, `maxMegabytes`), where each value came from (`Environment`, `Saved`, or `Default`), its environment variable name, any invalid-variable warning, and current log store status (`activeFolder`, `usedBytes`, `warning`). |
 | `PUT` | `/api/settings/logging` | Update logging settings. Returns `409 settings.logging.setByEnvironment` if a changed value is locked by its environment variable, or `400` if the chosen folder is invalid, overlaps a library/work/quarantine folder, or is unwritable. |

@@ -2,8 +2,6 @@
 import type { DailySaving } from './savings-chart'
 import { i18n, t } from './i18n/i18n.svelte'
 
-const ADMIN_TOKEN_KEY = 'optimisarr.adminToken'
-
 let authRequiredHandler: (() => void) | null = null
 
 export class AuthRequiredError extends Error {
@@ -11,22 +9,6 @@ export class AuthRequiredError extends Error {
     super(message)
     this.name = 'AuthRequiredError'
   }
-}
-
-export function getAdminToken(): string | null {
-  if (typeof localStorage === 'undefined') return null
-  const token = localStorage.getItem(ADMIN_TOKEN_KEY)
-  return token && token.trim().length > 0 ? token : null
-}
-
-export function setAdminToken(token: string) {
-  if (typeof localStorage === 'undefined') return
-  localStorage.setItem(ADMIN_TOKEN_KEY, token)
-}
-
-export function clearAdminToken() {
-  if (typeof localStorage === 'undefined') return
-  localStorage.removeItem(ADMIN_TOKEN_KEY)
 }
 
 export function setAuthRequiredHandler(handler: (() => void) | null) {
@@ -1413,14 +1395,11 @@ function logUrl(source: LogSource, query: LogQuery, entries: boolean): string {
 
 function authorizedHeaders(init?: RequestInit): Headers {
   const headers = new Headers(init?.headers)
-  const token = getAdminToken()
-  if (token) headers.set('authorization', `Bearer ${token}`)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   return headers
 }
 
 function handleAuthRequired(): never {
-  clearAdminToken()
   authRequiredHandler?.()
   throw new AuthRequiredError(i18n.m.auth.token_required)
 }
@@ -1580,6 +1559,9 @@ export interface ExactDuplicateStatus {
 }
 
 export const api = {
+  signIn: (token: string) =>
+    request<void>('/api/auth/session', { method: 'POST', headers: { authorization: `Bearer ${token}` } }),
+  signOut: () => request<void>('/api/auth/session', { method: 'DELETE' }),
   exactDuplicates: (id: number, page = 0) => request<ExactDuplicateStatus>(`/api/libraries/${id}/duplicates${page ? `?page=${page}` : ''}`),
   scanExactDuplicates: (id: number, forceRefresh = false, libraryIds: number[] = []) => {
     const query = new URLSearchParams()

@@ -260,6 +260,7 @@ export const zh: Messages = {
     api_quick_connect_check_failed: "无法检查快速连接。"
   },
   auth: {
+    sign_out: '退出登录',
     token_required: "需要管理员密钥",
     token_label: "管理员密钥"
   },

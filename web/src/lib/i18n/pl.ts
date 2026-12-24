@@ -262,6 +262,7 @@ export const pl: Messages = {
     api_quick_connect_check_failed: 'Nie udało się sprawdzić Quick Connect.',
   },
   auth: {
+    sign_out: 'Wyloguj się',
     token_required: 'Wymagany token administratora',
     token_label: 'Token administratora',
   },

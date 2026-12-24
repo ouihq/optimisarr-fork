@@ -230,7 +230,7 @@ Keep media, work, and quarantine beneath one **container mount boundary** when p
 replacement pipeline can use atomic moves; separate bind mounts require the verified
 cross-filesystem fallback. Do not publish `8787` directly to the
 internet; use an authenticated reverse proxy for remote access. Setting
-`OPTIMISARR_ADMIN_TOKEN` adds a built-in bearer-token backstop for the UI and API,
+`OPTIMISARR_ADMIN_TOKEN` adds a built-in token backstop for the UI and API,
 but a reverse proxy remains the recommended public-access boundary.
 
 ## Hardware acceleration (GPU)
