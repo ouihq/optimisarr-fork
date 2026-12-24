@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The database and its `-wal`/`-shm` files are now readable and writable by their owner only, on startup and when first created. Other accounts in the `PGID` group can no longer read them. No migration.
+
 - FFmpeg and ffprobe calls for thumbnails and transcoding now open media with the same protocol and format limits as probing. Commands sent to paired workers are unchanged. No migration.
 
 - Translate the sidecar's own page (`web/src/Sidecar.svelte`) into every language the app ships: its ~130 strings (worker state, pairing form, in-flight job card, helper diagram, working storage, media hardware, recent work, footer) now live in a new `sidecar` namespace in the shared catalogue and are translated into all ten locales (`de`, `es`, `fr`, `it`, `ja`, `pl`, `pt`, `ru`, `vi`, `zh`), reusing the app's existing names for **Settings → Workers**, draining, candidates and the four job stages, sharing the app's theme labels instead of duplicating them, and letting each script end the revoke sentence with its own punctuation. Worker-state and stage copy is built from the catalogue in `sidecar-view.ts`, so a locale cannot ship a page with English left in it. No migration.

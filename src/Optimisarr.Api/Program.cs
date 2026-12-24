@@ -263,6 +263,9 @@ using (var scope = app.Services.CreateScope())
     // Migrations are versioned and idempotent: applying an up-to-date database
     // is a no-op, so this is safe to run on every startup.
     var db = scope.ServiceProvider.GetRequiredService<OptimisarrDbContext>();
+    OwnerOnlyFile.RestrictDatabase(databasePath, app.Logger);
+    // EF turns write-ahead logging on only when it creates the file itself. An existing database keeps its mode.
+    if (new FileInfo(databasePath).Length == 0) await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = wal;");
     await db.Database.MigrateAsync();
 
     var settings = scope.ServiceProvider.GetRequiredService<SettingsStore>();
