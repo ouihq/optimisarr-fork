@@ -53,6 +53,15 @@ header, or with `X-Forwarded-Host` and `X-Forwarded-Port`. If changes fail with
 `403`, check that the proxy passes one of these: in nginx use
 `proxy_set_header Host $http_host;`, because `$host` drops the port.
 
+### Wrong tokens
+
+After 10 different wrong tokens within a minute, token attempts from that address
+get `429` for the rest of the minute; signed-in browsers carry on. Optimisarr does
+not trust `X-Forwarded-For`, so behind a proxy every client shares the proxy's
+address, and one client guessing tokens can block others from signing in or
+calling the API with the token for that minute. Rate-limit at the proxy if that
+matters.
+
 ## Caddy
 
 Caddy proxies WebSockets automatically — no extra configuration needed.

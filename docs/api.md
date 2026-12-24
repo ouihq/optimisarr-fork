@@ -39,6 +39,7 @@ Common status codes:
 | `403` | A cookie-authenticated change came from another web page. |
 | `404` | Requested library, media file, job, preview, exclusion, or replacement was not found. |
 | `409` | The requested action is not allowed in the current state. |
+| `429` | Too many wrong admin tokens from this address. |
 | `503` | Readiness failed; check the response detail before starting work. |
 
 ## Authentication
@@ -81,6 +82,10 @@ come from Optimisarr's own page: the browser's `Sec-Fetch-Site`, or failing that
 `Origin`, must match the request's `Host` or `X-Forwarded-Host` (with `X-Forwarded-Port`) including the port, otherwise it gets
 `403`. A reverse proxy used over plain HTTP should pass one of those through.
 Requests carrying the token themselves are not checked.
+
+After 10 different wrong tokens within a minute (repeating one stale token counts once), token attempts from that client address get
+`429` for the rest of the minute. Signed-in browsers, webhooks and workers carry
+on. Behind a reverse proxy, all clients share the proxy's address.
 
 ## Common Recipes
 

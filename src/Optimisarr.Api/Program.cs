@@ -317,6 +317,7 @@ app.UseResponseCompression();
 app.UseDefaultFiles();
 app.UseStaticFiles(staticFileOptions);
 
+var tokenFailures = new AdminTokenFailures();
 app.Use(async (context, next) =>
 {
     if (!AdminTokenAuth.Required(adminToken)
@@ -334,8 +335,17 @@ app.Use(async (context, next) =>
     }
 
     var suppliedToken = AdminTokenAuth.SuppliedToken(context.Request);
+    var client = context.Connection.RemoteIpAddress?.ToString() ?? "";
+    if (suppliedToken is not null && tokenFailures.IsBlocked(client))
+    {
+        context.Response.Headers.RetryAfter = ((int)AdminTokenFailures.Window.TotalSeconds).ToString();
+        await Refuse(StatusCodes.Status429TooManyRequests, "auth.throttled", "Too many wrong admin tokens. Wait a minute and try again.");
+        return;
+    }
+
     if (!AdminTokenAuth.IsAuthorized(context.Request, adminToken!, context.RequestServices.GetRequiredService<AdminSessions>()))
     {
+        if (suppliedToken is not null) tokenFailures.Record(client, suppliedToken);
         await Refuse(StatusCodes.Status401Unauthorized, "auth.required", "Admin token required.");
         return;
     }

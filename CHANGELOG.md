@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- After 10 different wrong admin tokens within a minute, further token attempts from that client address are refused for the rest of the minute. Signed-in browsers, webhooks and workers carry on; behind a reverse proxy all clients share one address. No migration.
+
 - With `OPTIMISARR_ADMIN_TOKEN` set, changes made with the session cookie, and hub connections, are refused unless they come from Optimisarr's own page. Token-header clients, webhooks and workers are unaffected. A reverse proxy used over plain HTTP must pass the `Host` header including its port (nginx: `$http_host`), or `X-Forwarded-Host` with `X-Forwarded-Port`. No migration.
 
 - With `OPTIMISARR_ADMIN_TOKEN` set, the browser now signs in to a random server-side session (30 days, revoked by the new **Sign out** button or by changing the token) and no longer stores the token; a token stored by an earlier version is used once to sign in and then removed. API clients that sent a bearer token and then reused the returned cookie must now call `POST /api/auth/session`. The cookie stays `SameSite=Strict`, so signing in inside an iframe on another site (such as a home dashboard) no longer works. No migration.

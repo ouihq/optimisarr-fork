@@ -262,6 +262,7 @@ export const de: Messages = {
     api_quick_connect_check_failed: 'Quick Connect konnte nicht geprüft werden.',
   },
   auth: {
+    too_many_attempts: 'Zu viele falsche Admin-Token. Warte eine Minute und versuche es erneut.',
     sign_out: 'Abmelden',
     token_required: 'Admin-Token erforderlich',
     token_label: 'Admin-Token',

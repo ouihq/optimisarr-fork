@@ -1468,6 +1468,7 @@ function apiErrorMessage(payload: unknown, status: number): string {
     case 'replacement.action.invalid': return i18n.m.common.api_replacement_action_invalid
     case 'replacement.action.failed': return i18n.m.common.api_replacement_action_failed
     case 'exclusion.notFound': return t(i18n.m.common.api_exclusion_not_found, args)
+    case 'auth.throttled': return i18n.m.auth.too_many_attempts
     case 'connection.secretRequired': return i18n.m.common.api_secret_required
     case 'watcher.notFound': return t(i18n.m.common.api_watcher_not_found, args)
     case 'watcher.validation': return i18n.m.common.api_watcher_invalid

@@ -261,6 +261,7 @@ export const vi: Messages = {
     api_quick_connect_check_failed: 'Không kiểm tra được Quick Connect.',
   },
   auth: {
+    too_many_attempts: 'Quá nhiều token quản trị sai. Hãy đợi một phút rồi thử lại.',
     sign_out: 'Đăng xuất',
     token_required: 'Bắt buộc có token quản trị',
     token_label: 'Token quản trị',

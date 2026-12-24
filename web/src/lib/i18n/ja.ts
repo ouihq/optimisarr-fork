@@ -260,6 +260,7 @@ export const ja: Messages = {
     api_quick_connect_check_failed: "クイック接続を確認できませんでした。"
   },
   auth: {
+    too_many_attempts: '管理トークンの誤りが多すぎます。1分待ってからもう一度お試しください。',
     sign_out: 'サインアウト',
     token_required: "管理者トークンが必要です",
     token_label: "管理者トークン"
