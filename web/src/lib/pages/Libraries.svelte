@@ -600,6 +600,21 @@
     if (!subtitleLanguageError) form.keepSubtitleLanguages = subtitleLanguageInput.normalised
   }
 
+  const savedLanguageInput = $derived(parseLanguageListInput(form.saveSubtitleLanguages ?? null))
+  const savedLanguageError = $derived(
+    !form.saveSubtitleFiles
+      ? null
+      : !savedLanguageInput.syntaxValid
+        ? i18n.m.libraries.keep_audio_langs_invalid
+        : savedLanguageInput.tooLong
+          ? i18n.m.libraries.keep_audio_langs_too_long
+          : null,
+  )
+
+  function normaliseSavedLanguageInput() {
+    if (!savedLanguageError) form.saveSubtitleLanguages = savedLanguageInput.normalised
+  }
+
   // Work can go to a remote worker only when both the saved switch and deployment allow it.
   // Decides whether the placement choice is shown; the choice itself is stored either way.
   let remoteWorkersOn = $state(false)
@@ -719,10 +734,11 @@
   const isTrackCleanupProfile = $derived(form.ruleProfile === 'TrackCleanup')
   // Both no-encode profiles take the compatibility→efficiency slider out of play.
   const isNoEncodeProfile = $derived(isRemuxProfile || isTrackCleanupProfile)
-  // Track cleanup does nothing until at least one kept-language rule is set; surface
+  // Track cleanup does nothing until a kept-language rule is set or subtitles move to files; surface
   // that honestly in the form rather than letting the operator save a no-op library.
   const trackCleanupNeedsLanguages = $derived(
-    isTrackCleanupProfile && !form.keepAudioLanguages?.trim() && !form.keepSubtitleLanguages?.trim(),
+    isTrackCleanupProfile && !form.keepAudioLanguages?.trim() && !form.keepSubtitleLanguages?.trim()
+      && !(form.saveSubtitleFiles && form.removeSavedSubtitles),
   )
   const encoderEffortError = $derived(
     options.encoderPresets.length > 0
@@ -775,6 +791,7 @@
       && isDirty
       && !audioLanguageError
       && !subtitleLanguageError
+      && !savedLanguageError
       && !encoderEffortError
       && !keyframeError
       && !(!isNoEncodeProfile && vmafError)
@@ -1288,6 +1305,9 @@
       trimSilenceWithoutConverting: library.trimSilenceWithoutConverting ?? false,
       keepAudioLanguages: library.keepAudioLanguages,
       keepSubtitleLanguages: library.keepSubtitleLanguages,
+      saveSubtitleFiles: library.saveSubtitleFiles ?? false,
+      removeSavedSubtitles: library.removeSavedSubtitles ?? false,
+      saveSubtitleLanguages: library.saveSubtitleLanguages ?? null,
       minimumTrackRemovalSavingPercent: library.minimumTrackRemovalSavingPercent ?? null,
       minimumTrackRemovalSavingBytes: library.minimumTrackRemovalSavingBytes ?? null,
       reencodeLossyAudio: library.reencodeLossyAudio,
@@ -1433,6 +1453,8 @@
       videoAudioBitrateKbps: toNullableNumber(form.videoAudioBitrateKbps),
       keepAudioLanguages: audioLanguageInput.normalised,
       keepSubtitleLanguages: subtitleLanguageInput.normalised,
+      removeSavedSubtitles: !!form.saveSubtitleFiles && !!form.removeSavedSubtitles,
+      saveSubtitleLanguages: form.saveSubtitleFiles ? savedLanguageInput.normalised : null,
       targetImageFormat: emptyToNull(form.targetImageFormat),
       imageQuality: toNullableNumber(form.imageQuality),
       imageDownscaleValue: Number(form.imageDownscaleValue) || 0,
@@ -1497,6 +1519,7 @@
     message = null
     if (audioLanguageError
       || subtitleLanguageError
+      || savedLanguageError
       || encoderEffortError
       || keyframeError
       || verificationError
@@ -1621,7 +1644,7 @@
         : 'checks',
   )
   const hasValidationError = $derived(
-    !!(audioLanguageError || subtitleLanguageError || encoderEffortError || keyframeError || verificationError || (!isNoEncodeProfile && vmafError) || targetFolderProblem),
+    !!(audioLanguageError || subtitleLanguageError || savedLanguageError || encoderEffortError || keyframeError || verificationError || (!isNoEncodeProfile && vmafError) || targetFolderProblem),
   )
   // The built-in presets side by side, as the server sends them, so none of them is a mystery.
   const presetColumns = $derived(encodeProfiles.flatMap((profile) => options.ruleProfileSpecs.filter((spec) => spec.profile === profile)))
@@ -2322,6 +2345,26 @@
           </div>
         {/if}
       </SettingRow>
+      <SettingRow label={i18n.m.libraries.save_subs} sentence={i18n.m.libraries.save_subs_hint} more={i18n.m.libraries.save_subs_tip}>
+        <Toggle bare bind:checked={form.saveSubtitleFiles} label={i18n.m.libraries.save_subs} />
+      </SettingRow>
+      {#if form.saveSubtitleFiles}
+        <SettingRow label={i18n.m.libraries.remove_saved_subs} sentence={i18n.m.libraries.remove_saved_subs_hint}
+          tags={form.removeSavedSubtitles ? tracksRemoved : []}>
+          <Toggle bare bind:checked={form.removeSavedSubtitles} label={i18n.m.libraries.remove_saved_subs} />
+        </SettingRow>
+        <SettingRow label={i18n.m.libraries.save_subs_langs} sentence={i18n.m.libraries.save_subs_langs_hint} controlId="lib-save-subtitle-languages">
+          <input id="lib-save-subtitle-languages" class="input" type="text" autocomplete="off" autocapitalize="none" spellcheck={false}
+            maxlength={MAX_LANGUAGE_LIST_LENGTH} placeholder={i18n.m.libraries.keep_subtitle_langs_ph}
+            aria-invalid={savedLanguageError ? 'true' : 'false'}
+            aria-describedby={savedLanguageError ? 'lib-save-subtitle-languages-error' : undefined}
+            aria-errormessage={savedLanguageError ? 'lib-save-subtitle-languages-error' : undefined}
+            bind:value={form.saveSubtitleLanguages} onblur={normaliseSavedLanguageInput} />
+          {#if savedLanguageError}
+            <p id="lib-save-subtitle-languages-error" class="mt-1 text-xs text-bad" role="alert">{savedLanguageError}</p>
+          {/if}
+        </SettingRow>
+      {/if}
     </ConfigSection>
 
     {#if !isNoEncodeProfile}
@@ -2669,7 +2712,7 @@
       <div class="callout tone-warn w-full" role="alert" data-save-blocker>
         <p class="text-sm font-medium">{i18n.m.libraryWorkflow.review_errors}</p>
         <div class="mt-2 flex flex-wrap gap-2">
-          {#if audioLanguageError || subtitleLanguageError}<button class="btn" onclick={() => goPage('audio', 'library-languages')}>{audioLanguageError || subtitleLanguageError}</button>{/if}
+          {#if audioLanguageError || subtitleLanguageError || savedLanguageError}<button class="btn" onclick={() => goPage('audio', 'library-languages')}>{audioLanguageError || subtitleLanguageError || savedLanguageError}</button>{/if}
           {#if encoderEffortError}<button class="btn" onclick={() => goPage('video', 'library-encoder')}>{encoderEffortError}</button>{/if}
           {#if keyframeError}<button class="btn" onclick={() => goPage('video', 'library-encoder')}>{keyframeError}</button>{/if}
           {#if !isNoEncodeProfile && vmafError}<button class="btn" onclick={() => goPage('video', 'library-quality')}>{vmafError}</button>{/if}

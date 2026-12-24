@@ -149,6 +149,7 @@
       .format(tracks.map((track) => (track.language ? track.language.toUpperCase() : i18n.m.inventory.unknown_language)))
   }
   const removed = (tracks: MediaPlanTrack[] | null) => (tracks ?? []).filter((track) => !track.kept)
+  const savedAsFile = (tracks: MediaPlanTrack[] | null) => (tracks ?? []).filter((track) => track.savedAsFile)
   const kept = (tracks: MediaPlanTrack[] | null) => (tracks ?? []).filter((track) => track.kept)
 </script>
 
@@ -269,8 +270,9 @@
                   ? i18n.m.onePlan.subtitles_none_left
                   : t(i18n.m.onePlan.tracks_removed, { tracks: trackNames(removed(plan.subtitleTracks)) })}
                 <span class="badge tone-warn mt-2" data-plan-tag>{i18n.m.librarySummary.tag_removes_tracks}</span>
-              {:else if plan.subtitleTracks === null && library?.keepSubtitleLanguages}{i18n.m.onePlan.tracks_unknown}
+              {:else if plan.subtitleTracks === null && (library?.keepSubtitleLanguages || library?.saveSubtitleFiles)}{i18n.m.onePlan.tracks_unknown}
               {:else}{i18n.m.onePlan.tracks_all_kept}{/if}
+              {#if savedAsFile(plan.subtitleTracks).length > 0}{' '}{t(i18n.m.onePlan.tracks_saved, { tracks: trackNames(savedAsFile(plan.subtitleTracks)) })}{/if}
             </span>
           </div>
         {/if}
