@@ -248,6 +248,7 @@ export const vi: Messages = {
     api_notification_not_found: 'Không có đích thông báo nào có ID {id}.',
     api_notification_invalid: 'Một hoặc nhiều cài đặt đích thông báo không hợp lệ.',
     api_arr_not_found: 'Không có kết nối Sonarr/Radarr nào có ID {id}.',
+    api_secret_required: 'Địa chỉ đã thay đổi. Hãy nhập lại API key hoặc token để khoá đã lưu không bị gửi đến máy chủ khác.',
     api_arr_invalid: 'Một hoặc nhiều cài đặt kết nối Sonarr/Radarr không hợp lệ.',
     api_arr_path_mapping_invalid: "Một ánh xạ đường dẫn cần cả hai thư mục, mỗi thư mục là đường dẫn đầy đủ không có \"..\".",
     api_plex_start_failed: 'Không bắt đầu được việc đăng nhập Plex.',

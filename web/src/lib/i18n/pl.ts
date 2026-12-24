@@ -249,6 +249,7 @@ export const pl: Messages = {
     api_notification_not_found: 'Brak celu powiadomień o ID {id}.',
     api_notification_invalid: 'Co najmniej jedno ustawienie celu powiadomień jest nieprawidłowe.',
     api_arr_not_found: 'Brak połączenia Sonarr/Radarr o ID {id}.',
+    api_secret_required: 'Adres się zmienił. Wpisz ponownie klucz API lub token, aby zapisany nie trafił na inny serwer.',
     api_arr_invalid: 'Co najmniej jedno ustawienie połączenia Sonarr/Radarr jest nieprawidłowe.',
     api_arr_path_mapping_invalid: 'Mapowanie ścieżek wymaga obu folderów, z których każdy jest pełną ścieżką bez „..”.',
     api_plex_start_failed: 'Nie udało się rozpocząć logowania do Plex.',

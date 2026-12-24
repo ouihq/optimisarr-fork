@@ -249,6 +249,7 @@ export const de: Messages = {
     api_notification_not_found: 'Kein Benachrichtigungsziel mit der ID {id} gefunden.',
     api_notification_invalid: 'Mindestens eine Einstellung des Benachrichtigungsziels ist ungültig.',
     api_arr_not_found: 'Keine Sonarr-/Radarr-Verbindung mit der ID {id} gefunden.',
+    api_secret_required: 'Die Adresse wurde geändert. Gib den API-Schlüssel oder Token erneut ein, damit der gespeicherte nicht an einen neuen Server gesendet wird.',
     api_arr_invalid: 'Mindestens eine Einstellung der Sonarr-/Radarr-Verbindung ist ungültig.',
     api_arr_path_mapping_invalid: "Eine Pfadzuordnung braucht beide Ordner, jeweils als vollständigen Pfad ohne \"..\".",
     api_plex_start_failed: 'Die Plex-Anmeldung konnte nicht gestartet werden.',

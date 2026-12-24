@@ -247,6 +247,7 @@ export const pt: Messages = {
     api_notification_not_found: "Nenhum alvo de notificação com ID {id}.",
     api_notification_invalid: "Uma ou mais configurações de destino de notificação são inválidas.",
     api_arr_not_found: "Nenhuma conexão Sonarr/Radarr com ID {id}.",
+    api_secret_required: 'O endereço mudou. Introduza novamente a chave de API ou o token para que o guardado não seja enviado para outro servidor.',
     api_arr_invalid: "Uma ou mais configurações de conexão Sonarr/Radarr são inválidas.",
     api_arr_path_mapping_invalid: "Um mapeamento de caminhos precisa das duas pastas, cada uma como caminho completo sem \"..\".",
     api_plex_start_failed: "Não foi possível iniciar o login do Plex.",

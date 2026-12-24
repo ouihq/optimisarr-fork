@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Optimisarr.Api.Queue;
 using Optimisarr.Api.Replacement;
+using Optimisarr.Api.Security;
 using Optimisarr.Core.Activity;
 using Optimisarr.Core.Domain;
 using Optimisarr.Core.Library;
@@ -504,6 +505,11 @@ public sealed class ConfigPortabilityService(
                 updated++;
             }
 
+            // A backup without secrets must not send the saved one to a different server.
+            if (SecretScope.WouldLeak(watcher.ApiToken, snapshot.ApiToken, watcher.BaseUrl, snapshot.BaseUrl))
+            {
+                watcher.ApiToken = null;
+            }
             watcher.Type = ParseEnum<ActivityWatcherType>(snapshot.Type);
             watcher.BaseUrl = snapshot.BaseUrl.Trim();
             if (snapshot.ApiToken is not null)
@@ -539,7 +545,13 @@ public sealed class ConfigPortabilityService(
                 updated++;
             }
 
-            target.Type = ParseEnum<NotificationType>(snapshot.Type);
+            var type = ParseEnum<NotificationType>(snapshot.Type);
+            if (snapshot.Token is null && (target.Type != type
+                || type != NotificationType.Telegram && SecretScope.WouldLeak(target.Token, null, target.Url, snapshot.Url)))
+            {
+                target.Token = null;
+            }
+            target.Type = type;
             target.Url = snapshot.Url.Trim();
             if (snapshot.Token is not null)
             {
@@ -576,6 +588,10 @@ public sealed class ConfigPortabilityService(
                 updated++;
             }
 
+            if (SecretScope.WouldLeak(connection.ApiKey, snapshot.ApiKey, connection.BaseUrl, snapshot.BaseUrl))
+            {
+                connection.ApiKey = null;
+            }
             connection.Type = ParseEnum<ArrConnectionType>(snapshot.Type);
             connection.BaseUrl = snapshot.BaseUrl.Trim();
             if (snapshot.ApiKey is not null)

@@ -249,6 +249,7 @@ export const en = {
     api_notification_not_found: 'No notification target with ID {id}.',
     api_notification_invalid: 'One or more notification target settings are invalid.',
     api_arr_not_found: 'No Sonarr/Radarr connection with ID {id}.',
+    api_secret_required: 'The address changed. Enter the API key or token again so the saved one is not sent to a new server.',
     api_arr_invalid: 'One or more Sonarr/Radarr connection settings are invalid.',
     api_arr_path_mapping_invalid: 'A path mapping needs both folders, each a full path without "..".',
     api_plex_start_failed: 'Could not start Plex sign-in.',

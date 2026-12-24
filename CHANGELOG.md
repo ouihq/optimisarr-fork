@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Changing the scheme, host or port of a media server, notification target or Sonarr/Radarr connection now requires entering its token or key again, so a saved secret is never sent to a different server. No migration.
+
 - The database and its `-wal`/`-shm` files are now readable and writable by their owner only, on startup and when first created. Other accounts in the `PGID` group can no longer read them. No migration.
 
 - FFmpeg and ffprobe calls for thumbnails and transcoding now open media with the same protocol and format limits as probing. Commands sent to paired workers are unchanged. No migration.

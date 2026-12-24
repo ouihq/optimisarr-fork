@@ -247,6 +247,7 @@ export const fr: Messages = {
     api_notification_not_found: 'Aucune cible de notification avec l’ID {id}.',
     api_notification_invalid: 'Un ou plusieurs paramètres de la cible de notification sont invalides.',
     api_arr_not_found: 'Aucune connexion Sonarr/Radarr avec l’ID {id}.',
+    api_secret_required: 'L’adresse a changé. Saisissez à nouveau la clé API ou le jeton pour que celui enregistré ne soit pas envoyé à un autre serveur.',
     api_arr_invalid: 'Un ou plusieurs paramètres de connexion Sonarr/Radarr sont invalides.',
     api_arr_path_mapping_invalid: "Une correspondance de chemins nécessite les deux dossiers, chacun en chemin complet sans « .. ».",
     api_plex_start_failed: 'Impossible de lancer la connexion Plex.',

@@ -1106,6 +1106,31 @@ public sealed class ConfigPortabilityServiceTests : IDisposable
         Assert.Contains("not a path this server can use", Assert.Single(result.Errors));
     }
 
+    [Fact]
+    public async Task Importing_a_new_address_without_a_secret_drops_the_saved_one()
+    {
+        await using (var db = CreateDb())
+        {
+            db.ActivityWatchers.Add(new ActivityWatcher { Name = "Moved", BaseUrl = "http://plex:32400", ApiToken = "watcher-secret" });
+            db.ArrConnections.Add(new ArrConnection { Name = "Moved", BaseUrl = "http://radarr:7878", ApiKey = "arr-secret" });
+            db.NotificationTargets.Add(new NotificationTarget { Name = "Moved", Url = "http://ntfy/topic", Token = "target-secret" });
+            await db.SaveChangesAsync();
+        }
+        var saved = await ExportAsync();
+
+        Assert.True((await ImportAsync(saved with
+        {
+            ActivityWatchers = [saved.ActivityWatchers[0] with { BaseUrl = "http://other:32400", ApiToken = null }],
+            ArrConnections = [saved.ArrConnections[0] with { BaseUrl = "http://other:7878", ApiKey = null }],
+            NotificationTargets = [saved.NotificationTargets[0] with { Url = "http://other/topic", Token = null }]
+        })).Applied);
+
+        await using var check = CreateDb();
+        Assert.Null((await check.ActivityWatchers.SingleAsync()).ApiToken);
+        Assert.Null((await check.ArrConnections.SingleAsync()).ApiKey);
+        Assert.Null((await check.NotificationTargets.SingleAsync()).Token);
+    }
+
     private async Task<ConfigSnapshot> ExportAsync()
     {
         await using var db = CreateDb();

@@ -253,6 +253,8 @@ Health response:
 | `GET` | `/api/settings/export` | Export configuration snapshot. Contains provider secrets. |
 | `POST` | `/api/settings/import` | Validate and merge a configuration snapshot. A library's `targetFolder` is held to the same rule as on Save (outside every library the server would then have, the working space and Quarantine), and nothing is imported if one breaks it. A library with `moveOnComplete` is stored with `autoReplace` off. |
 
+Updating a watcher, notification target or Sonarr/Radarr connection to another scheme, host or port without its secret returns `400 connection.secretRequired`, as does testing a saved watcher against another address. Importing does the same job quietly: a snapshot that moves an entry and carries no secret for it clears the saved one.
+
 New exports use configuration format version 4. This build accepts versions 1–4 and rejects newer
 formats. When an older backup omits a field, verification settings take the value from that backup's legacy global policy, or its defaults (for example, the VMAF gate off); audio quality reporting is off; and the newer audio, image and soundtrack quality controls keep the library's current values. New libraries retain their defaults.
 

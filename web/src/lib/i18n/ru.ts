@@ -247,6 +247,7 @@ export const ru: Messages = {
     api_notification_not_found: "Нет цели уведомления с идентификатором {id}.",
     api_notification_invalid: "Одна или несколько настроек цели уведомления недействительны.",
     api_arr_not_found: "Нет соединения Sonarr/Radarr с идентификатором {id}.",
+    api_secret_required: 'Адрес изменился. Введите ключ API или токен заново, чтобы сохранённый не был отправлен на другой сервер.',
     api_arr_invalid: "Одна или несколько настроек соединения Sonarr/Radarr недействительны.",
     api_arr_path_mapping_invalid: "Для сопоставления путей нужны обе папки, каждая в виде полного пути без \"..\".",
     api_plex_start_failed: "Не удалось начать вход в систему Plex.",

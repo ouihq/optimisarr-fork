@@ -247,6 +247,7 @@ export const zh: Messages = {
     api_notification_not_found: "没有 ID 为 {id} 的通知目标。",
     api_notification_invalid: "一项或多项通知目标设置无效。",
     api_arr_not_found: "没有 ID {id} 的 Sonarr/Radarr 连接。",
+    api_secret_required: '地址已更改。请重新输入 API 密钥或令牌，以免已保存的密钥被发送到新服务器。',
     api_arr_invalid: "一项或多项 Sonarr/Radarr 连接设置无效。",
     api_arr_path_mapping_invalid: "路径映射需要两个文件夹，并且都必须是不含 \"..\" 的完整路径。",
     api_plex_start_failed: "无法启动 Plex 登录。",

@@ -247,6 +247,7 @@ export const it: Messages = {
     api_notification_not_found: 'Nessun destinatario notifiche con ID {id}.',
     api_notification_invalid: 'Una o più impostazioni del destinatario notifiche non sono valide.',
     api_arr_not_found: 'Nessuna connessione Sonarr/Radarr con ID {id}.',
+    api_secret_required: 'L’indirizzo è cambiato. Inserisci di nuovo la chiave API o il token, così quello salvato non viene inviato a un altro server.',
     api_arr_invalid: 'Una o più impostazioni della connessione Sonarr/Radarr non sono valide.',
     api_arr_path_mapping_invalid: "Una mappatura dei percorsi richiede entrambe le cartelle, ciascuna come percorso completo senza \"..\".",
     api_plex_start_failed: 'Impossibile avviare l’accesso Plex.',

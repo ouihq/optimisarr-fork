@@ -84,6 +84,11 @@ internal static class IntegrationEndpoints
                 return ApiErrors.BadRequest("watcher.validation", error!);
             }
 
+            if (SecretScope.WouldLeak(watcher.ApiToken, parsed.ApiToken, watcher.BaseUrl, parsed.BaseUrl))
+            {
+                return ApiErrors.BadRequest(SecretScope.ErrorCode, SecretScope.Error);
+            }
+
             watcher.Name = parsed.Name;
             watcher.Type = parsed.Type;
             watcher.BaseUrl = parsed.BaseUrl;
@@ -187,6 +192,12 @@ internal static class IntegrationEndpoints
 
             var updatedToken = NotificationTargetRequestParser.ResolveTokenForUpdate(
                 target.Type, target.Token, parsed);
+            // A Telegram "URL" is a chat id; its token only ever goes to Telegram.
+            if (target.Type == parsed.Type && parsed.Type != NotificationType.Telegram
+                && SecretScope.WouldLeak(target.Token, parsed.Token, target.Url, parsed.Url))
+            {
+                return ApiErrors.BadRequest(SecretScope.ErrorCode, SecretScope.Error);
+            }
             target.Name = parsed.Name;
             target.Type = parsed.Type;
             target.Url = parsed.Url;
@@ -302,6 +313,11 @@ internal static class IntegrationEndpoints
             if (!ArrConnectionRequestParser.TryParsePathMapping(request, out var mapping, out var mappingError))
             {
                 return ApiErrors.BadRequest("arr.pathMapping.invalid", mappingError!);
+            }
+
+            if (SecretScope.WouldLeak(connection.ApiKey, parsed.ApiKey, connection.BaseUrl, parsed.BaseUrl))
+            {
+                return ApiErrors.BadRequest(SecretScope.ErrorCode, SecretScope.Error);
             }
 
             connection.Name = parsed.Name;
@@ -462,10 +478,14 @@ internal static class IntegrationEndpoints
             var token = request.Token;
             if (string.IsNullOrWhiteSpace(token) && request.Id is { } id)
             {
-                token = await db.ActivityWatchers
-                    .Where(watcher => watcher.Id == id)
-                    .Select(watcher => watcher.ApiToken)
-                    .FirstOrDefaultAsync(cancellationToken);
+                var saved = await db.ActivityWatchers
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(watcher => watcher.Id == id, cancellationToken);
+                if (SecretScope.WouldLeak(saved?.ApiToken, null, saved?.BaseUrl, request.BaseUrl))
+                {
+                    return ApiErrors.BadRequest(SecretScope.ErrorCode, SecretScope.Error);
+                }
+                token = saved?.ApiToken;
             }
 
             var result = await connect.TestAsync(type, request.BaseUrl ?? "", token ?? "", cancellationToken);

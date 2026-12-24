@@ -247,6 +247,7 @@ export const ja: Messages = {
     api_notification_not_found: "ID {id} の通知ターゲットはありません。",
     api_notification_invalid: "1 つ以上の通知ターゲット設定が無効です。",
     api_arr_not_found: "ID {id} の Sonarr/Radarr 接続がありません。",
+    api_secret_required: 'アドレスが変更されました。保存済みのAPIキーやトークンが別のサーバーに送られないよう、もう一度入力してください。',
     api_arr_invalid: "1 つ以上の Sonarr/Radarr 接続設定が無効です。",
     api_arr_path_mapping_invalid: "パスの対応付けには両方のフォルダーが必要です。どちらも \"..\" を含まない完全なパスにしてください。",
     api_plex_start_failed: "Plex サインインを開始できませんでした。",
