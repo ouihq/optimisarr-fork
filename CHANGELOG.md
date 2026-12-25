@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Behaviour change:** a video that saves more than its library's **Maximum allowed saving** no longer fails. It is verified in full and then waits in the Queue for a person: automatic replacement and **Replace all** skip it, and **Replace original** on that job approves it. Workers no longer discard such files. No migration.
+
+- The regular free-space check of the work folder no longer queries every other mounted drive, so an idle Optimisarr stops contacting a mounted NAS every few seconds. A finished file whose automatic replacement a library rule holds back, such as a hardlinked one, is rechecked hourly instead of every three seconds. No migration.
+
 - Check finished video encodes apart from encoding, so verification (full decode, frame count, VMAF) no longer stops the next encode from starting. **Settings → Encoding → Queue** now has **Encodes at once** (the former primary media slots) and **Checks at once** (1–4, default 1), and the Queue page shows a **Checks** lane. A finished encode keeps its encode slot until a check slot is free, so unchecked outputs do not pile up on the work disk. **Behaviour change on upgrade:** the jobs in progress can now be your encodes plus your checks, so allow for the extra CPU, memory and work-disk use. No migration.
 
 - Count frames with less CPU during verification: about 20% less for H.264 and 5–14% less for HEVC in local tests, with identical counts.

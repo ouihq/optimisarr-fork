@@ -81,7 +81,6 @@ public sealed class VerificationPolicyResolverTests
                 requireSubtitlesRetained: true,
                 requireSizeReduction: false,
                 minimumSizeSavingPercent: 10,
-                maximumSizeSavingPercent: 65,
                 audioLoudnessGateEnabled: true,
                 maxLoudnessDriftLufs: 1.5,
                 audioClippingGateEnabled: true,
@@ -95,7 +94,6 @@ public sealed class VerificationPolicyResolverTests
         Assert.True(resolved.RequireSubtitlesRetained);
         Assert.False(resolved.RequireSizeReduction);
         Assert.Equal(10, resolved.MinimumSizeSavingPercent);
-        Assert.Equal(65, resolved.MaximumSizeSavingPercent);
         Assert.True(resolved.AudioLoudnessGateEnabled);
         Assert.Equal(1.5, resolved.MaxLoudnessDriftLufs);
         Assert.True(resolved.AudioClippingGateEnabled);
@@ -138,8 +136,7 @@ public sealed class VerificationPolicyResolverTests
         bool? imageQualityGateEnabled = null,
         double? minimumImageSsim = null,
         bool? imageMetadataGateEnabled = null,
-        double? minimumSizeSavingPercent = null,
-        double? maximumSizeSavingPercent = null) =>
+        double? minimumSizeSavingPercent = null) =>
         new(
             enabled,
             harmonic,
@@ -158,6 +155,5 @@ public sealed class VerificationPolicyResolverTests
             imageQualityGateEnabled,
             minimumImageSsim,
             imageMetadataGateEnabled,
-            minimumSizeSavingPercent,
-            maximumSizeSavingPercent);
+            minimumSizeSavingPercent);
 }

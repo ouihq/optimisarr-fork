@@ -50,7 +50,6 @@ internal sealed record AssignmentDto(
     AdaptiveSearchStepDto? Search = null,
     RemoteVerificationContract? FullVerification = null,
     long? MaxCandidateBytes = null,
-    long? MinCandidateBytes = null,
     Optimisarr.Core.Workers.WorkerMediaInfo? SourceMedia = null,
     MediaKind Kind = MediaKind.Video,
     string? AudioEncoder = null,
@@ -560,10 +559,6 @@ internal static class WorkerLeaseEndpoints
                             assignment.SourceBytes ?? job.MediaFile.SizeBytes, assignment.Verification.RequireSizeReduction,
                             job.Type is JobType.Preview or JobType.Calibration,
                             assignment.Verification.MinimumSizeSavingPercent);
-                        var minCandidateBytes = SizeBudget.MinCandidateBytes(
-                            assignment.SourceBytes ?? job.MediaFile.SizeBytes, assignment.Verification.RequireSizeReduction,
-                            job.Type is JobType.Preview or JobType.Calibration,
-                            assignment.Verification.MaximumSizeSavingPercent);
 
                         db.JobLeases.Add(new JobLease
                         {
@@ -577,7 +572,6 @@ internal static class WorkerLeaseEndpoints
                             // the source; the replacement's final extension comes from that name.
                             OutputExtension = assignment.OutputExtension,
                             MaxCandidateBytes = maxCandidateBytes,
-                            MinCandidateBytes = minCandidateBytes,
                             HardwareDecoder = assignment.HardwareDecoder,
                             // What the worker was asked to measure, fixed now so the evidence it returns is
                             // judged against this, not against a policy that may have changed since.
@@ -678,7 +672,6 @@ internal static class WorkerLeaseEndpoints
                             AdaptiveSearchWire.From(assignment.Search, policy),
                             assignment.FullVerification,
                             maxCandidateBytes,
-                            minCandidateBytes,
                             new WorkerMediaInfo(job.MediaFile.VideoCodec, job.MediaFile.Width, job.MediaFile.Height,
                                 assignment.SourceDurationSeconds ?? job.MediaFile.DurationSeconds, job.MediaFile.Container, job.MediaFile.AudioCodecs,
                                 job.MediaFile.PixelFormat), assignment.Kind, assignment.AudioEncoder, assignment.PerceptualSearch, assignment.ImageEncoder,

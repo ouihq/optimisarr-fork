@@ -15,7 +15,7 @@ public static class SuperResolutionPolicy
 
     public static VerificationPolicy ForUpscaledCandidate(VerificationPolicy policy, SuperResolutionQualityCheck check)
     {
-        var sized = policy with { RequireSizeReduction = false, MinimumSizeSavingPercent = null, MaximumSizeSavingPercent = null };
+        var sized = policy with { RequireSizeReduction = false, MinimumSizeSavingPercent = null };
         return check switch
         {
             SuperResolutionQualityCheck.FullGate => sized,

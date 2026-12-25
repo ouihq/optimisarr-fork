@@ -328,6 +328,12 @@ A job that **missed a check** says what you can do instead:
 
 Apart from **Accept anyway…**, a file that missed a check never replaces an original.
 
+#### Approve a file that shrank more than you expected
+
+With **Maximum allowed saving** set on a library, a video that passed every check but saved more than
+that waits under **Ready** in the Queue. Automatic replacement and **Replace all** skip it. Open the
+job, compare it with the original and choose **Replace original** to approve it.
+
 #### Accept a file just under its picture-quality target
 
 Whether a file that scored 94 against a target of 95 is good enough is your call, so a failed video

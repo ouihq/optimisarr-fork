@@ -40,6 +40,7 @@
   <section class="surface-sunken mt-4 px-4.5 first:mt-0 py-4 text-label leading-relaxed text-ink-2" aria-labelledby="job-result-heading" data-job-result="passed">
     <h2 id="job-result-heading" class="text-title font-semibold text-ink">{i18n.m.jobResult.passed_title}</h2>
     <p>{i18n.m.jobResult.passed_intro}</p>
+    {#if job.exceededSavingLimitPercent != null}<p class="mt-2 font-semibold text-ink" data-over-saving-limit>{t(i18n.m.jobResult.over_saving_limit, { limit: job.exceededSavingLimitPercent })}</p>{/if}
     <h3 class="mt-3.5 text-label font-semibold text-ink">{i18n.m.jobResult.replace_title}</h3>
     <ul class="mt-1.5 grid list-disc gap-1.5 pl-4.5">
       <li>{i18n.m.jobResult.replace_moves}</li>

@@ -149,14 +149,23 @@ public sealed class ReplacementService
 
     public async Task<BulkReplacementResult> ReplaceReadyAsync(CancellationToken cancellationToken)
     {
-        var jobIds = await _db.Jobs
+        var ready = await _db.Jobs
             .AsNoTracking()
             .Where(job => job.Type == JobType.Normal
                 && job.Status == JobStatus.ReadyToReplace
                 && job.VerificationPassed == true)
             .OrderBy(job => job.Id)
-            .Select(job => job.Id)
+            .Select(job => new
+            {
+                job.Id, job.VideoEncoder, job.SourceSizeBytes, job.OutputSizeBytes,
+                MaximumSaving = job.MediaFile!.Library!.MaximumSizeSavingPercent,
+            })
             .ToListAsync(cancellationToken);
+        var jobIds = ready
+            .Where(job => AutoReplacePolicy.ExceededSavingLimit(
+                job.VideoEncoder, job.SourceSizeBytes, job.OutputSizeBytes, job.MaximumSaving) is null)
+            .Select(job => job.Id)
+            .ToList();
 
         var replaced = 0;
         var failures = new List<BulkReplacementFailure>();
@@ -634,6 +643,10 @@ public sealed class ReplacementService
 
         var originalSize = new FileInfo(media.Path).Length;
         var outputSize = new FileInfo(job.WorkOutputPath).Length;
+
+        if (automatic && AutoReplacePolicy.ExceededSavingLimit(
+                job.VideoEncoder, originalSize, outputSize, media.Library?.MaximumSizeSavingPercent) is { } savingLimit)
+            return ReplacementActionResult.Deferred($"The output saves more than the library's {savingLimit:0.##}% limit, so it waits for approval.");
 
         // File identity checks can take time. Re-read the saved opt-in before recording or moving
         // anything so a setting cached when encoding began cannot authorise automatic replacement.

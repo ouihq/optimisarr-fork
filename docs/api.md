@@ -448,8 +448,9 @@ Create and update library bodies use the same shape. Common fields:
 size reduction is required. At 10% minimum and 65% maximum, a 1,000-byte source accepts a
 completed candidate from 350 through 900 bytes, inclusive. The minimum cannot exceed the maximum;
 null preserves the respective unbounded behavior. Compatibility jobs that disable size reduction
-ignore both. Current Mac and Windows sidecars reject a candidate below the final-size floor before
-final full-file VMAF verification or upload; the server also verifies the frozen policy before replacement.
+ignore both. A candidate below the minimum fails. One that saves more than the maximum is verified in
+full and then waits as `ReadyToReplace` with `exceededSavingLimitPercent` set: automatic replacement and
+`POST /api/jobs/replace-ready` skip it, and only `POST /api/jobs/{id}/replace` approves it.
 
 Use `/api/library-options` for valid enum values. Unknown or invalid values are
 rejected. `encoderPreset` retains its historical API name but new clients should store a portable
@@ -814,7 +815,7 @@ sidecar learns of a drain on its next check-in rather than at the end of its job
 | `POST` | `/api/workers/leases/{leaseId}/quality` | Report the libvmaf JSON logs for the commands the assignment carried, with `sourceSha256` and `candidateSha256`. The server parses and pools them itself and stores the result on the lease; `400 worker.quality.windowCount` / `worker.quality.logInvalid`, `409 worker.quality.notRequested` when the assignment asked for no measurement, `409 worker.quality.sourceMismatch` for another source. Evidence is used at verification only if the candidate then delivered carries the same hash. |
 | `POST` | `/api/workers/leases/{leaseId}/verification` | Submit full verification evidence for the lease's contract, bound to source and candidate hashes. Worker credential. A matching retry is idempotent; a different second report returns `409 worker.verification.alreadyRecorded`. A wrong contract or hash returns `409`. Negative/incomplete evidence is retained so strict verification can fail the job without local fallback. |
 | `POST` | `/api/workers/leases/{leaseId}/size-budget-exceeded` | Report that a worker encode exceeded its frozen candidate byte budget, releasing the lease and marking the job failed with a terminal size-saving failure. Worker credential. |
-| `POST` | `/api/workers/leases/{leaseId}/size-budget-undershot` | Report that a finished worker candidate fell below the library's frozen maximum-saving floor (compression ceiling), releasing the lease and failing the job before upload. Worker credential. |
+| `POST` | `/api/workers/leases/{leaseId}/size-budget-undershot` | Only for leases issued by an earlier release: report that a finished worker candidate fell below the frozen maximum-saving floor (compression ceiling), releasing the lease and failing the job before upload. Worker credential. |
 | `POST` | `/api/workers/leases/{leaseId}/interrupted` | Acknowledge stopped native work, including parent exit. No body. Returns `204` without a media-refusal opinion or capacity cooldown; the restored worker can reclaim immediately. Replay preserves newer leases, cancellation and quality retry intent. `403` for another holder; `409` for an expired or incompatible ended lease. |
 | `POST` | `/api/workers/leases/{leaseId}/capacity-unavailable` | Return temporarily unaffordable work. No body. Returns `204`, preserving the worker/file retry pause without a permanent refusal opinion. A matching replay is idempotent. |
 | `POST` | `/api/workers/leases/{leaseId}/release` | Give refused work back to the queue. This ordinary hand-back contributes to the repeated-file-refusal policy. |

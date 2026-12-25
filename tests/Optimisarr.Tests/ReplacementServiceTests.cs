@@ -173,6 +173,25 @@ public sealed class ReplacementServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_saving_over_the_library_limit_is_replaced_only_when_a_person_approves_that_job()
+    {
+        var (original, output) = WriteFiles("Small.avi", "Small.mkv", new string('O', 1000), new string('V', 359));
+        var id = await SeedReadyJobAsync(original, output, true);
+        await AttachLibraryAsync(id, MediaType.Film, autoReplace: true);
+        await using var db = new OptimisarrDbContext(_options);
+        await db.Libraries.ExecuteUpdateAsync(set => set.SetProperty(l => l.MaximumSizeSavingPercent, 64));
+        await db.Jobs.ExecuteUpdateAsync(set => set.SetProperty(j => j.VideoEncoder, "av1_qsv")
+            .SetProperty(j => j.SourceSizeBytes, 1000).SetProperty(j => j.OutputSizeBytes, 359));
+        var service = NewService(db);
+
+        Assert.Equal(ReplacementResultKind.Deferred, (await service.ReplaceAutomaticallyAsync(id, default)).Kind);
+        Assert.Equal(0, (await service.ReplaceReadyAsync(default)).Replaced);
+        Assert.Equal(1000, new FileInfo(original).Length);
+
+        Assert.Equal(ReplacementResultKind.Success, (await service.ReplaceAsync(id, default)).Kind);
+    }
+
+    [Fact]
     public async Task Switching_auto_accept_off_after_a_job_loaded_the_library_keeps_both_files_untouched()
     {
         var (original, output) = WriteFiles("Switch.avi", "Switch.mkv", "ORIGINAL", "VERIFIED");

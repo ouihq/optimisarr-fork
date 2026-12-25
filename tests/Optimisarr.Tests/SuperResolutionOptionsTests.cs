@@ -137,7 +137,7 @@ public sealed class SuperResolutionOptionsTests
 
     private static readonly VerificationPolicy Library = VerificationPolicy.Default with
     {
-        RequireSizeReduction = true, MinimumSizeSavingPercent = 25, MaximumSizeSavingPercent = 80,
+        RequireSizeReduction = true, MinimumSizeSavingPercent = 25,
         QualityGateEnabled = true, MinimumVmafHarmonicMean = 90, MinimumVmafMin = 70, MinimumVmafCatastrophicMin = 30,
     };
 
@@ -151,7 +151,6 @@ public sealed class SuperResolutionOptionsTests
         var policy = SuperResolutionPolicy.ForUpscaledCandidate(Library, check);
         Assert.False(policy.RequireSizeReduction);
         Assert.Null(policy.MinimumSizeSavingPercent);
-        Assert.Null(policy.MaximumSizeSavingPercent);
         // Structural gates are untouched whatever the quality check.
         Assert.Equal(Library.DurationTolerancePercent, policy.DurationTolerancePercent);
         Assert.Equal(Library.RequireAudioRetained, policy.RequireAudioRetained);
