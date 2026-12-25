@@ -25,7 +25,6 @@ public sealed record VerificationPolicyOverrides(
     double? MinimumImageSsim = null,
     bool? ImageMetadataGateEnabled = null,
     double? MinimumSizeSavingPercent = null,
-    double? MaximumSizeSavingPercent = null,
     bool? AudioQualityReportingEnabled = null,
     bool? AudioQualityGateEnabled = null,
     double? MaximumAudioQualityDistance = null,
@@ -60,8 +59,6 @@ public static class VerificationPolicyResolver
             RequireSizeReduction = overrides.RequireSizeReduction ?? baseline.RequireSizeReduction,
             MinimumSizeSavingPercent = ClampRange(overrides.MinimumSizeSavingPercent, 0, 99)
                 ?? baseline.MinimumSizeSavingPercent,
-            MaximumSizeSavingPercent = ClampRange(overrides.MaximumSizeSavingPercent, 0, 99)
-                ?? baseline.MaximumSizeSavingPercent,
             QualityGateEnabled = overrides.QualityGateEnabled ?? baseline.QualityGateEnabled,
             MinimumVmafHarmonicMean = ClampRange(overrides.MinimumVmafHarmonicMean, 0, 100)
                 ?? baseline.MinimumVmafHarmonicMean,

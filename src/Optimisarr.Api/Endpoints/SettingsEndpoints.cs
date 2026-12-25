@@ -136,12 +136,16 @@ internal static class SettingsEndpoints
                     .ToListAsync(cancellationToken))
                 .Count(AutoDedupeSchedule.Supports);
             // The same jobs the dispatcher's reconcile pass would replace once dry-run is off.
-            var jobsToReplace = await db.Jobs.AsNoTracking().CountAsync(
-                job => job.Status == JobStatus.ReadyToReplace
+            var ready = await db.Jobs.AsNoTracking()
+                .Where(job => job.Status == JobStatus.ReadyToReplace
                     && job.VerificationPassed == true
-                    && !job.SuperResolutionApplied
-                    && db.Libraries.Any(library => library.Id == job.LibraryId && library.AutoReplace && !library.MoveOnComplete),
-                cancellationToken);
+                    && !job.SuperResolutionApplied)
+                .Join(db.Libraries.Where(library => library.AutoReplace && !library.MoveOnComplete),
+                    job => job.LibraryId, library => library.Id,
+                    (job, library) => new { job.VideoEncoder, job.SourceSizeBytes, job.OutputSizeBytes, library.MaximumSizeSavingPercent })
+                .ToListAsync(cancellationToken);
+            var jobsToReplace = ready.Count(job => AutoReplacePolicy.ExceededSavingLimit(
+                job.VideoEncoder, job.SourceSizeBytes, job.OutputSizeBytes, job.MaximumSizeSavingPercent) is null);
             return Results.Ok(new DryRunUnlockEffects(
                 preview.RetentionDays,
                 preview.QuarantinedOriginalCount,

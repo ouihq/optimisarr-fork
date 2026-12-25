@@ -25,6 +25,22 @@ public sealed class AutoReplacePolicyTests
             dryRunMode: false));
     }
 
+    [Theory]
+    [InlineData("av1_qsv", 1000L, 360L, 64.0, null)]
+    [InlineData("av1_qsv", 1000L, 359L, 64.0, 64.0)]
+    [InlineData("av1_qsv", 1000L, 100L, null, null)]
+    [InlineData(null, 1000L, 100L, 64.0, null)]
+    [InlineData("av1_qsv", null, 100L, 64.0, null)]
+    public void Only_a_video_that_shrank_past_the_library_limit_needs_approval(
+        string? encoder, long? source, long? output, double? limit, double? exceeded) =>
+        Assert.Equal(exceeded, AutoReplacePolicy.ExceededSavingLimit(encoder, source, output, limit));
+
+    [Fact]
+    public void A_result_over_the_saving_limit_waits_even_when_the_library_auto_replaces() =>
+        Assert.False(AutoReplacePolicy.ShouldReconcile(
+            JobStatus.ReadyToReplace, verificationPassed: true, libraryAutoReplace: true, dryRunMode: false,
+            exceedsSavingLimit: true));
+
     [Fact]
     public void An_upscaled_result_always_waits_for_review_even_when_the_library_auto_replaces()
     {

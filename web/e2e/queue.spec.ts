@@ -1444,6 +1444,17 @@ test('a passed job says what replacing does beside the button', async ({ page })
   await expect(result.locator('[data-dry-run-unlock]')).toHaveCount(0)
 })
 
+test('a job over the saving limit asks for approval and is left out of Replace all', async ({ page }) => {
+  await mockQueue(page, { exceededSavingLimitPercent: 64 })
+  await mockReplacementSettings(page, { dryRunMode: false, replacementQuarantineRetentionDays: 30 })
+  await page.goto('/#/queue')
+  await expect(page.getByRole('button', { name: 'Replace all (1)' })).toBeEnabled()
+  await page.locator('#queue-job-1').click()
+  const result = page.locator('[data-job-details] [data-job-result]')
+  await expect(result.locator('[data-over-saving-limit]')).toContainText('64% limit')
+  await expect(result.getByRole('button', { name: 'Replace original' })).toBeEnabled()
+})
+
 test('with replacing locked, Replace is off with the reason and one click unlocks it for every library', async ({ page }) => {
   await mockQueue(page)
   const saved = await mockReplacementSettings(page, { dryRunMode: true, replacementQuarantineRetentionDays: 0, maxConcurrentJobs: 2 })

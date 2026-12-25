@@ -1467,7 +1467,7 @@ export const pl: Messages = {
     minimum_saving_tip: 'Opcjonalne przy ponownym kodowaniu wideo. Przy 10% plik wyjściowy musi być co najmniej o 10% mniejszy. Kodowanie lokalne i na węzłach zatrzymuje się, gdy nie może już osiągnąć tego celu. Pozostaw puste, aby akceptować dowolne zmniejszenie; zadania zgodności ignorują ten próg.',
     validation_minimum_saving: 'Minimalna użyteczna oszczędność musi wynosić powyżej 0% i nie więcej niż 99%.',
     maximum_saving: 'Maksymalna dopuszczalna oszczędność',
-    maximum_saving_tip: 'Opcjonalne przy ponownym kodowaniu wideo. Przy 65% wynik mniejszy niż 35% oryginału nie przechodzi przed końcową pełną weryfikacją VMAF. Używaj tylko wtedy, gdy wyjątkowo silna kompresja jest sygnałem ostrzegawczym. Pozostaw puste, aby nie ustawiać górnego limitu.',
+    maximum_saving_tip: 'Opcjonalne przy ponownym kodowaniu wideo. Przy 65% wynik mniejszy niż 35% oryginału jest w pełni sprawdzany, ale nigdy nie zastępuje oryginału automatycznie: czeka w kolejce na Twoją zgodę. Pozostaw puste, aby nie ustawiać limitu.',
     validation_maximum_saving: 'Maksymalna dopuszczalna oszczędność musi wynosić powyżej 0% i nie więcej niż 99%.',
     validation_saving_order: 'Minimalna użyteczna oszczędność nie może przekraczać maksymalnej dopuszczalnej oszczędności.',
     vmaf_hint: 'Porównuje zakodowane wideo z oryginałem za pomocą libvmaf w FFmpeg i odrzuca wynik poniżej wybranego progu. Optimisarr automatycznie dobiera model HDTV lub 4K oraz obsługuje skalowanie, synchronizację, zakres kolorów i przygotowanie wzorca HDR-do-SDR. Domyślnie wyłączone z powodu dużego obciążenia CPU. Wyższe progi są surowsze; Archiwalny jest bliski bezstratności.',
@@ -2609,6 +2609,7 @@ export const pl: Messages = {
   jobResult: {
     passed_title: 'Wszystkie kontrole zaliczone',
     passed_intro: 'Nowy plik jest gotowy. Oryginał nie został naruszony.',
+    over_saving_limit: 'Ten plik oszczędza więcej niż limit biblioteki {limit}%, więc czeka na Twoją zgodę. Najpierw porównaj go z oryginałem.',
     replace_title: 'Zastąpić oryginał?',
     replace_moves: 'Oryginał trafia do Kwarantanny. Nowy plik zajmuje jego miejsce.',
     replace_undo_days_one: 'Możesz przywrócić oryginał przez {count} dzień. Potem zostanie usunięty i nie będzie można tego cofnąć.',

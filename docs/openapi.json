@@ -353,15 +353,6 @@
               "string"
             ]
           },
-          "minCandidateBytes": {
-            "format": "int64",
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ]
-          },
           "outputExtension": {
             "type": "string"
           },
@@ -2611,6 +2602,15 @@
           "errorMessage": {
             "type": [
               "null",
+              "string"
+            ]
+          },
+          "exceededSavingLimitPercent": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
               "string"
             ]
           },
@@ -7668,15 +7668,6 @@
             ]
           },
           "maximumAudioQualityDistance": {
-            "format": "double",
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ]
-          },
-          "maximumSizeSavingPercent": {
             "format": "double",
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
             "type": [

@@ -863,6 +863,8 @@ export type Job = {
   belowTarget?: BelowTarget | null
   /** True on job detail when a completed save-elsewhere output still exists and can be compared against the original. */
   savedElsewhereOutput?: boolean
+  /** The library's maximum saving when this ready output exceeds it, so it waits for a person. */
+  exceededSavingLimitPercent?: number | null
 }
 
 export type BelowTargetShortfall = { target: 'HarmonicMean' | 'FifthPercentile'; score: number; minimum: number }

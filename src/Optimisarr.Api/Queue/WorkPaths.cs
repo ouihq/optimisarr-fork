@@ -113,11 +113,9 @@ public static class WorkPaths
                 return null;
             }
 
-            var drives = DriveInfo.GetDrives().Where(drive => drive.IsReady).ToList();
-            var mount = SelectContainingMount(target, drives.Select(drive => drive.Name));
-            return mount is null
-                ? null
-                : drives.First(drive => PathsEqual(drive.Name, mount)).AvailableFreeSpace;
+            // Ask only the containing mount: this runs every few seconds, and touching the others keeps a NAS busy.
+            var mount = SelectContainingMount(target, DriveInfo.GetDrives().Select(drive => drive.Name));
+            return mount is null ? null : new DriveInfo(mount).AvailableFreeSpace;
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException

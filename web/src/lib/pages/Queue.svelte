@@ -673,7 +673,7 @@
 
   let activeCount = $derived(jobs.filter((j) => isActive(j.status)).length)
   let readyToReplaceCount = $derived(
-    jobs.filter((job) => job.status === 'ReadyToReplace' && job.verificationPassed === true).length,
+    jobs.filter((job) => job.status === 'ReadyToReplace' && job.verificationPassed === true && job.exceededSavingLimitPercent == null).length,
   )
   // Two clear buckets: finished = completed; errored = failed or cancelled.
   let finishedClearable = $derived(jobs.filter((j) => j.status === 'Completed' && j.clearable).length)

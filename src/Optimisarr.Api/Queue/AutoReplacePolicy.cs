@@ -1,3 +1,4 @@
+using Optimisarr.Core.Queue;
 using Optimisarr.Data;
 
 namespace Optimisarr.Api.Queue;
@@ -18,6 +19,18 @@ public static class AutoReplacePolicy
     /// </summary>
     public static bool ReplacesAutomatically(bool autoReplace, bool moveOnComplete) => autoReplace && !moveOnComplete;
 
+    /// <summary>
+    /// The library's maximum saving when this video re-encode shrank by more than it, else null.
+    /// Such a file passed every check but is only replaced when a person approves it.
+    /// </summary>
+    public static double? ExceededSavingLimit(
+        string? videoEncoder, long? sourceBytes, long? outputBytes, double? maximumSavingPercent) =>
+        videoEncoder is not null && sourceBytes is { } source && outputBytes is { } output
+        && SizeBudget.MinCandidateBytes(source, requireReduction: true, disposable: false, maximumSavingPercent) is { } minimum
+        && SizeBudget.Below(output, minimum)
+            ? maximumSavingPercent
+            : null;
+
     public static bool ShouldReconcile(
         JobStatus status,
         bool? verificationPassed,
@@ -25,7 +38,8 @@ public static class AutoReplacePolicy
         bool dryRunMode,
         bool manuallyPaused = false,
         bool superResolutionApplied = false,
-        bool alreadyReplacing = false) =>
+        bool alreadyReplacing = false,
+        bool exceedsSavingLimit = false) =>
         status == JobStatus.ReadyToReplace
         && verificationPassed == true
         && libraryAutoReplace
@@ -33,6 +47,7 @@ public static class AutoReplacePolicy
         && !manuallyPaused
         // No metric can prove an AI upscale looks better, so a person approves every one.
         && !superResolutionApplied
+        && !exceedsSavingLimit
         // The inline post-verify auto-replace is already running for this job, so reconciliation
         // does not need to queue a redundant call behind the serial replacement lock.
         && !alreadyReplacing;

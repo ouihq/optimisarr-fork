@@ -3016,8 +3016,12 @@ public sealed class WorkerLeaseEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, claim.StatusCode);
         var assignment = await claim.Content.ReadFromJsonAsync<JsonElement>();
         var leaseId = assignment.GetProperty("leaseId").GetString()!;
-        var floor = assignment.GetProperty("minCandidateBytes").GetInt64();
-        Assert.Equal(SizeBudget.MinCandidateBytes(SourceBytes.Length, true, false, 65), floor);
+        // Only a lease issued before this limit asked for approval still carries a floor.
+        var floor = SizeBudget.MinCandidateBytes(SourceBytes.Length, true, false, 65)!.Value;
+        using (var scope = _api.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<OptimisarrDbContext>().JobLeases
+                .Where(row => row.Id == Guid.Parse(leaseId))
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.MinCandidateBytes, floor));
 
         using var intruder = await other.PostAsJsonAsync(
             $"/api/workers/leases/{leaseId}/size-budget-undershot", new { observedBytes = floor - 1 });

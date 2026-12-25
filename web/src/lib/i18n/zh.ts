@@ -1366,7 +1366,7 @@ export const zh: Messages = {
     minimum_saving_tip: "视频重新编码的可选设置。设为 10% 时，输出必须比原文件至少小 10%。服务器和侧车在无法达到目标时会停止编码。留空表示只需有所减小；兼容性任务不应用此设置。",
     validation_minimum_saving: "最低有效节省比例必须大于 0%，且不超过 99%。",
     maximum_saving: '允许的最大节省比例',
-    maximum_saving_tip: '设为 65% 时，小于原文件大小 35% 的视频会在最终 VMAF 验证前被拒绝。此设置可选；留空则无上限，兼容性任务不受影响。',
+    maximum_saving_tip: '视频重新编码的可选设置。设为 65% 时，小于原文件 35% 的输出会完整检查，但绝不会自动替换原文件，而是在队列中等待你批准。留空则无上限。',
     validation_maximum_saving: '该值必须大于 0% 且不超过 99%。',
     validation_saving_order: '最小节省比例不能超过最大节省比例。',
     vmaf_hint: "使用 FFmpeg 的 libvmaf 将重新编码的视频与原始视频进行比较，并拒绝低于所选阈值的输出。Optimisarr 会自动选择 HDTV 或 4K 模型，并处理缩放、时间同步、色彩范围以及 HDR 到 SDR 的参考预处理。由于 CPU 开销较高，默认关闭：对完整文件逐帧评分会解码两个文件，通常会占用大部分单个 CPU 核心数分钟，并使验证时间约增加一倍。片段评分和帧采样可降低这项成本。更高档位要求更严格；归档档位接近无损。",
@@ -2504,6 +2504,7 @@ export const zh: Messages = {
   jobResult: {
     passed_title: "所有检查均已通过",
     passed_intro: "新文件已就绪。原始文件未被改动。",
+    over_saving_limit: '此文件节省的空间超过了媒体库的 {limit}% 上限，因此正在等待你批准。请先与原文件比较。',
     replace_title: "替换原始文件？",
     replace_moves: "原始文件移到隔离区，新文件取代它的位置。",
     replace_undo_days_one: "{count} 天内可以把原始文件放回。之后它会被删除，且无法撤销。",

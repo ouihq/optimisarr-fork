@@ -70,7 +70,9 @@ public sealed record JobDto(
     /// <summary>For a failed job: whether a person may accept it below target, and the scores that fell short.</summary>
     BelowTargetDto? BelowTarget = null,
     /// <summary>True on single-job detail when a completed save-elsewhere output still exists in its target folder and can be compared against the original.</summary>
-    bool SavedElsewhereOutput = false);
+    bool SavedElsewhereOutput = false,
+    /// <summary>The library's maximum saving when a ready output exceeds it, so only a person can approve it.</summary>
+    double? ExceededSavingLimitPercent = null);
 
 /// <summary>
 /// Whether a failed job's output may be accepted below its picture-quality target. Dry-run is not
@@ -230,9 +232,17 @@ public static class JobQueries
             ? await SavedElsewhereOutputsAsync(db, jobs, cancellationToken)
             : [];
 
+        var savingLimits = await db.Libraries.AsNoTracking()
+            .Where(library => library.MaximumSizeSavingPercent != null)
+            .ToDictionaryAsync(library => library.Id, library => library.MaximumSizeSavingPercent, cancellationToken);
+
         var ordered = jobs
             .Select(job => job with
             {
+                ExceededSavingLimitPercent = job.Status == nameof(JobStatus.ReadyToReplace)
+                    ? AutoReplacePolicy.ExceededSavingLimit(job.VideoEncoder, job.SourceSizeBytes, job.OutputSizeBytes,
+                        savingLimits.GetValueOrDefault(job.LibraryId ?? 0))
+                    : null,
                 Clearable = JobClearing.IsClearable(
                     new Job { Id = job.Id, Status = Enum.Parse<JobStatus>(job.Status) },
                     liveRollbackJobIds),

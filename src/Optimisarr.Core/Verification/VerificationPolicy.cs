@@ -57,7 +57,6 @@ public sealed record VerificationPolicy(
     int VmafFrameSubsample = 1,
     bool MeasureVmaf = false,
     double? MinimumSizeSavingPercent = null,
-    double? MaximumSizeSavingPercent = null,
     bool AudioQualityReportingEnabled = false,
     bool AudioQualityGateEnabled = false,
     double? MaximumAudioQualityDistance = null,

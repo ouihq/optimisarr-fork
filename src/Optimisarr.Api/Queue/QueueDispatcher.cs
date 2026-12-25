@@ -54,6 +54,9 @@ public sealed partial class QueueDispatcher(
     private readonly LocalCapacityBackoff _nativeCapacityHolds = new(TimeProvider.System);
     internal bool IsLocallyHeldForCapacity(int jobId, int attempt) => _nativeCapacityHolds.IsHeld(jobId, attempt);
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
+    // Each retry reads the original's link count, so polling a hardlinked file would keep its disk awake.
+    private static readonly TimeSpan DeferredReplaceRetry = TimeSpan.FromHours(1);
+    private readonly ConcurrentDictionary<int, DateTimeOffset> _replaceDeferredUntil = new();
     private const int MaxAttempts = 3;
 
     // Stamped into every output's container metadata so the file proves it was optimised
@@ -314,10 +317,12 @@ public sealed partial class QueueDispatcher(
                     db.Libraries,
                     job => job.LibraryId,
                     library => library.Id,
-                    (job, library) => new { job.Id, job.Status, job.VerificationPassed, library.AutoReplace, library.MoveOnComplete, job.SuperResolutionApplied })
+                    (job, library) => new { job.Id, job.Status, job.VerificationPassed, library.AutoReplace, library.MoveOnComplete, job.SuperResolutionApplied,
+                        job.VideoEncoder, job.SourceSizeBytes, job.OutputSizeBytes, library.MaximumSizeSavingPercent })
                 .ToListAsync(cancellationToken);
 
             jobIds = ready
+                .Where(candidate => _replaceDeferredUntil.GetValueOrDefault(candidate.Id) <= DateTimeOffset.UtcNow)
                 .Where(candidate => AutoReplacePolicy.ShouldReconcile(
                     candidate.Status,
                     candidate.VerificationPassed,
@@ -325,7 +330,9 @@ public sealed partial class QueueDispatcher(
                     queueSettings.DryRunMode,
                     pauseManager.IsPaused,
                     candidate.SuperResolutionApplied,
-                    alreadyReplacing: _autoReplacing.ContainsKey(candidate.Id)))
+                    alreadyReplacing: _autoReplacing.ContainsKey(candidate.Id),
+                    exceedsSavingLimit: AutoReplacePolicy.ExceededSavingLimit(candidate.VideoEncoder,
+                        candidate.SourceSizeBytes, candidate.OutputSizeBytes, candidate.MaximumSizeSavingPercent) is not null))
                 .OrderBy(candidate => candidate.Id)
                 .Take(AutoReplaceReconcileBatch)
                 .Select(candidate => candidate.Id)
@@ -377,7 +384,8 @@ public sealed partial class QueueDispatcher(
             {
                 // A library rule declined this one on purpose — the file is still hardlinked. It
                 // stays ReadyToReplace and will go through once that is no longer true, so this is
-                // a state to be able to look up, not a fault to be told about every three seconds.
+                // a state to be able to look up, not a fault to be told about on every retry.
+                _replaceDeferredUntil[jobId] = DateTimeOffset.UtcNow + DeferredReplaceRetry;
                 logger.LogDebug(
                     "Job {JobId}: auto-replace deferred by a library rule: {Message}. Left ReadyToReplace.",
                     jobId, result.Message);
@@ -1232,12 +1240,6 @@ public sealed partial class QueueDispatcher(
                 preparedWork.IsDisposable,
                 spec.VideoCodec is not null
                     ? preparedWork.VerificationPolicy.MinimumSizeSavingPercent : null);
-            var minCandidateBytes = SizeBudget.MinCandidateBytes(
-                preparedWork.Original.SizeBytes,
-                preparedWork.VerificationPolicy.RequireSizeReduction,
-                preparedWork.IsDisposable,
-                spec.VideoCodec is not null
-                    ? preparedWork.VerificationPolicy.MaximumSizeSavingPercent : null);
             await BeginTranscodeAsync(
                 jobId,
                 spec,
@@ -1283,7 +1285,6 @@ public sealed partial class QueueDispatcher(
                     hardwareEncoder,
                     cancellationToken,
                     maxCandidateBytes: maxCandidateBytes,
-                    minCandidateBytes: minCandidateBytes,
                     ffmpegOverride: spec.Kind == MediaKind.Image ? transcodeOptions.EffectiveImageFfmpeg : null);
             }
 
@@ -1326,7 +1327,6 @@ public sealed partial class QueueDispatcher(
                     hardwareEncoder,
                     cancellationToken,
                     maxCandidateBytes: maxCandidateBytes,
-                    minCandidateBytes: minCandidateBytes,
                     ffmpegOverride: spec.Kind == MediaKind.Image ? transcodeOptions.EffectiveImageFfmpeg : null);
             }
 
@@ -1387,8 +1387,7 @@ public sealed partial class QueueDispatcher(
                         expectedFrameCount,
                         hardwareEncoder,
                         cancellationToken,
-                        maxCandidateBytes: maxCandidateBytes,
-                        minCandidateBytes: minCandidateBytes);
+                        maxCandidateBytes: maxCandidateBytes);
                     if (run.ExitCode == 0)
                     {
                         await PrepareOutputForVerificationAsync(jobId, retriedWork, cancellationToken);
@@ -1547,7 +1546,6 @@ public sealed partial class QueueDispatcher(
                 library?.MinimumImageSsim,
                 library?.ImageMetadataGateEnabled,
                 library?.MinimumSizeSavingPercent,
-                library?.MaximumSizeSavingPercent,
                 library?.AudioQualityReportingEnabled,
                 library?.AudioQualityGateEnabled,
                 library?.MaximumAudioQualityDistance,
@@ -3471,7 +3469,6 @@ public sealed partial class QueueDispatcher(
         bool reportProgress = true,
         Func<double, double>? progressMap = null,
         long? maxCandidateBytes = null,
-        long? minCandidateBytes = null,
         string? ffmpegOverride = null)
     {
         // Every attempt must recreate the directory: rejecting a candidate prunes its empty
@@ -3564,16 +3561,6 @@ public sealed partial class QueueDispatcher(
         {
             return new FfmpegRun(-1,
                 $"Size saving: finished candidate is {finalBytes:n0} bytes, exceeding the {maximum:n0}-byte budget.",
-                stderr.Log,
-                SizeGateFailed: true);
-        }
-
-        if (process.ExitCode == 0 && minCandidateBytes is { } minimum
-            && TryReadOutputSize(outputPath) is { } finalSize
-            && SizeBudget.Below(finalSize, minimum))
-        {
-            return new FfmpegRun(-1,
-                $"Compression ceiling: finished candidate is {finalSize:n0} bytes, below the {minimum:n0}-byte floor.",
                 stderr.Log,
                 SizeGateFailed: true);
         }
@@ -4386,9 +4373,17 @@ public sealed partial class QueueDispatcher(
             // A recovered completion may carry an older plan; the persisted attempt flag is
             // authoritative even if the global feature switch has since been turned off.
             await using var scope = scopeFactory.CreateAsyncScope();
-            requiresReview = await scope.ServiceProvider.GetRequiredService<OptimisarrDbContext>().Jobs
-                .AsNoTracking().Where(job => job.Id == jobId).Select(job => job.SuperResolutionApplied)
+            var finished = await scope.ServiceProvider.GetRequiredService<OptimisarrDbContext>().Jobs
+                .AsNoTracking().Where(job => job.Id == jobId)
+                .Select(job => new
+                {
+                    job.SuperResolutionApplied, job.VideoEncoder, job.SourceSizeBytes, job.OutputSizeBytes,
+                    MaximumSaving = job.MediaFile!.Library!.MaximumSizeSavingPercent,
+                })
                 .FirstOrDefaultAsync(CancellationToken.None);
+            requiresReview = finished is not null && (finished.SuperResolutionApplied
+                || AutoReplacePolicy.ExceededSavingLimit(finished.VideoEncoder, finished.SourceSizeBytes,
+                    finished.OutputSizeBytes, finished.MaximumSaving) is not null);
         }
         if (!requiresReview && work is { MoveOnComplete: true, TargetFolder: { } targetFolder })
         {
