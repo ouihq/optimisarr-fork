@@ -37,10 +37,13 @@ internal static class SettingsRequestParser
             return Fail("settings.workloadConcurrencyMode.invalid", "Workload concurrency mode must be Automatic or Manual.", out error);
         var nonVideoSlots = request.NonVideoSlots ?? currentSettings?.NonVideoSlots ?? 0;
         var evidenceSlots = request.EvidenceValidationSlots ?? currentSettings?.EvidenceValidationSlots ?? 2;
+        var checkSlots = request.CheckSlots ?? currentSettings?.CheckSlots ?? 1;
         if (nonVideoSlots is < 0 or > 4)
             return Fail("settings.nonVideoSlots.range", "Non-video slots must be between 0 and 4.", out error);
         if (evidenceSlots is < 1 or > 4)
             return Fail("settings.evidenceValidationSlots.range", "Evidence validation slots must be between 1 and 4.", out error);
+        if (checkSlots is < 1 or > 4)
+            return Fail("settings.checkSlots.range", "Check slots must be between 1 and 4.", out error);
         if (request.MinFreeDiskBytes < 0)
             return Fail("settings.minFreeDiskBytes.nonNegative", "Minimum free disk space cannot be negative.", out error);
         if (request.CpuThreadLimit < 0)
@@ -76,7 +79,8 @@ internal static class SettingsRequestParser
             request.WorkerVerificationRequired ?? currentWorkerVerificationRequired,
             workloadMode,
             nonVideoSlots,
-            evidenceSlots);
+            evidenceSlots,
+            CheckSlots: checkSlots);
         error = null;
         return true;
     }

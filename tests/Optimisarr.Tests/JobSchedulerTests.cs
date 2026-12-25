@@ -6,6 +6,14 @@ namespace Optimisarr.Tests;
 public sealed class JobSchedulerTests
 {
     [Fact]
+    public void The_check_lane_counts_apart_from_video()
+    {
+        var running = new WorkloadSlots(1, 0, 0).WithStarted(WorkloadLane.Checks);
+        Assert.Equal(new WorkloadSlots(1, 0, 0, 1), running);
+        Assert.Equal(1, running.For(WorkloadLane.Checks));
+    }
+
+    [Fact]
     public void Worker_scan_rotates_libraries_without_losing_priority_or_fifo()
     {
         var jobs = new[]

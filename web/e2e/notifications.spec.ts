@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test'
 
 const settings = {
   maxConcurrentJobs: 1,
+  checkSlots: 1,
   minFreeDiskBytes: 10_737_418_240,
   cpuThreadLimit: 0,
   libraryScanIntervalHours: 1,

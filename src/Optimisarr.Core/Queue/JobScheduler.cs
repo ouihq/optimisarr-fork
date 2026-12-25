@@ -20,15 +20,16 @@ public sealed record QueuedJob(
     MediaKind Kind = MediaKind.Unknown,
     bool WorkerRequired = false);
 
-public enum WorkloadLane { Video, NonVideo, Evidence }
+public enum WorkloadLane { Video, NonVideo, Evidence, Checks }
 public sealed record ScheduledJob(int Id, WorkloadLane Lane);
 
-public sealed record WorkloadSlots(int Video, int NonVideo, int Evidence)
+public sealed record WorkloadSlots(int Video, int NonVideo, int Evidence, int Checks = 0)
 {
     public int For(WorkloadLane lane) => lane switch
     {
         WorkloadLane.Video => Video,
         WorkloadLane.NonVideo => NonVideo,
+        WorkloadLane.Checks => Checks,
         _ => Evidence
     };
 
@@ -36,6 +37,7 @@ public sealed record WorkloadSlots(int Video, int NonVideo, int Evidence)
     {
         WorkloadLane.Video => this with { Video = Video + 1 },
         WorkloadLane.NonVideo => this with { NonVideo = NonVideo + 1 },
+        WorkloadLane.Checks => this with { Checks = Checks + 1 },
         _ => this with { Evidence = Evidence + 1 }
     };
 

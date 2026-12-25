@@ -3,7 +3,7 @@ type JobState = { status: string; remoteStage?: string | null; progress?: number
 export function localWorkloadCapacity(queue: { maxConcurrentJobs: number; workloadLanes?: { lane: string; capacity: number }[] }): number {
   if (!queue.workloadLanes?.length) return queue.maxConcurrentJobs
   return queue.workloadLanes
-    .filter(lane => ['Video', 'NonVideo', 'Evidence'].includes(lane.lane))
+    .filter(lane => ['Video', 'Checks', 'NonVideo', 'Evidence'].includes(lane.lane))
     .reduce((total, lane) => total + lane.capacity, 0)
 }
 

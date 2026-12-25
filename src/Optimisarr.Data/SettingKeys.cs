@@ -14,6 +14,7 @@ public static class SettingKeys
     public const string WorkloadConcurrencyMode = "queue.workloadConcurrencyMode";
     public const string NonVideoSlots = "queue.nonVideoSlots";
     public const string EvidenceValidationSlots = "queue.evidenceValidationSlots";
+    public const string CheckSlots = "queue.checkSlots";
 
     /// <summary>Minimum free bytes on the work filesystem before new jobs may start.</summary>
     public const string MinFreeDiskBytes = "queue.minFreeDiskBytes";

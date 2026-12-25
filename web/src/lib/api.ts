@@ -378,13 +378,14 @@ export type Settings = {
   workloadConcurrencyMode: 'Automatic' | 'Manual'
   nonVideoSlots: number
   evidenceValidationSlots: number
+  checkSlots: number
   automaticNonVideoSlots: number
   automaticEvidenceValidationSlots: number
   superResolution: SuperResolutionSettings
 }
 
 export type WorkloadLaneStatus = {
-  lane: 'Video' | 'NonVideo' | 'Evidence' | 'Finalization' | 'Workers'
+  lane: 'Video' | 'Checks' | 'NonVideo' | 'Evidence' | 'Finalization' | 'Workers'
   active: number
   capacity: number
   waiting: number
@@ -1493,6 +1494,7 @@ function apiErrorMessage(payload: unknown, status: number): string {
     case 'jellyfin.quickConnect.sessionMissing': return i18n.m.common.api_quick_connect_session_missing
     case 'jellyfin.quickConnect.check': return i18n.m.common.api_quick_connect_check_failed
     case 'settings.maxConcurrentJobs.minimum': return i18n.m.settings.validation_max_jobs
+    case 'settings.checkSlots.range': return i18n.m.settings.validation_check_slots
     case 'settings.minFreeDiskBytes.nonNegative': return i18n.m.settings.validation_free_disk
     case 'settings.cpuThreadLimit.nonNegative': return i18n.m.settings.validation_cpu_threads
     case 'settings.libraryScanIntervalHours.minimum': return i18n.m.settings.validation_scan_interval

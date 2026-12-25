@@ -557,6 +557,7 @@ let settings = $state<Settings>({
     workloadConcurrencyMode: 'Automatic',
     nonVideoSlots: 0,
     evidenceValidationSlots: 1,
+    checkSlots: 1,
     automaticNonVideoSlots: 0,
     automaticEvidenceValidationSlots: 1,
     replacementQuarantineRetentionDays: 0,
@@ -576,7 +577,7 @@ let settings = $state<Settings>({
 
   /** Which settings belong to which room, so a row can count its own unsaved edits. */
   const ROOM_FIELDS: Partial<Record<RoomKey, (keyof Settings)[]>> = {
-    encoding: ['maxConcurrentJobs', 'workloadConcurrencyMode', 'nonVideoSlots', 'evidenceValidationSlots', 'encoderMode', 'cpuThreadLimit', 'libraryScanIntervalHours', 'hardwareDecode', 'hdrToneMapMode'],
+    encoding: ['maxConcurrentJobs', 'checkSlots', 'workloadConcurrencyMode', 'nonVideoSlots', 'evidenceValidationSlots', 'encoderMode', 'cpuThreadLimit', 'libraryScanIntervalHours', 'hardwareDecode', 'hdrToneMapMode'],
     superResolution: ['superResolution'],
     files: ['dryRunMode', 'remoteWorkersEnabled', 'workerVerificationRequired', 'replacementAllowCrossFilesystem', 'replacementQuarantineRetentionDays'],
   }
@@ -834,6 +835,7 @@ let settings = $state<Settings>({
         maxConcurrentJobs: Number(settings.maxConcurrentJobs) || 1,
         nonVideoSlots: Math.min(4, Math.max(0, Number(settings.nonVideoSlots) || 0)),
         evidenceValidationSlots: Math.min(4, Math.max(1, Number(settings.evidenceValidationSlots) || 1)),
+        checkSlots: Math.min(4, Math.max(1, Number(settings.checkSlots) || 1)),
         cpuThreadLimit: Math.max(0, Number(settings.cpuThreadLimit) || 0),
         libraryScanIntervalHours: Math.max(1, Number(settings.libraryScanIntervalHours) || 1),
         replacementQuarantineRetentionDays: Math.max(0, Math.floor(Number(settings.replacementQuarantineRetentionDays) || 0)),
@@ -1092,6 +1094,11 @@ let settings = $state<Settings>({
         {@render wasChanged('maxConcurrentJobs', String(savedSettings?.maxConcurrentJobs ?? ''))}
       </SettingRow>
 
+      <SettingRow label={i18n.m.settings.check_slots} sentence={i18n.m.settings.check_slots_hint} controlId="check-slots" tip={i18n.m.settings.check_slots_tip} changed={isChanged('checkSlots')}>
+        <input id="check-slots" class="input" type="number" min="1" max="4" step="1" bind:value={settings.checkSlots} />
+        {@render wasChanged('checkSlots', String(savedSettings?.checkSlots ?? ''))}
+      </SettingRow>
+
       <details class="workload-details hairline-t py-2">
         <summary class="focus-ring -ml-2 w-fit cursor-pointer rounded-md p-2 text-label font-semibold text-accent transition-colors hover:bg-lit">{i18n.m.settings.workload_advanced}</summary>
         <p class="mt-2 mb-4 text-caption leading-relaxed text-ink-3">{i18n.m.settings.workload_intro}</p>
@@ -1114,7 +1121,7 @@ let settings = $state<Settings>({
         {/if}
         <div class="surface-sunken mt-4 grid gap-1.5 p-4" aria-live="polite" data-workload-preview>
           <span class="text-caption text-ink-3">{i18n.m.settings.workload_effective}</span>
-          <strong class="text-body font-semibold text-ink">{tr(i18n.m.settings.workload_preview, { video: Math.max(1, Number(settings.maxConcurrentJobs) || 1), nonvideo: settings.workloadConcurrencyMode === 'Automatic' ? settings.automaticNonVideoSlots : Math.min(4, Math.max(0, Number(settings.nonVideoSlots) || 0)), evidence: settings.workloadConcurrencyMode === 'Automatic' ? settings.automaticEvidenceValidationSlots : Math.min(4, Math.max(1, Number(settings.evidenceValidationSlots) || 1)) })}</strong>
+          <strong class="text-body font-semibold text-ink">{tr(i18n.m.settings.workload_preview, { video: Math.max(1, Number(settings.maxConcurrentJobs) || 1), nonvideo: settings.workloadConcurrencyMode === 'Automatic' ? settings.automaticNonVideoSlots : Math.min(4, Math.max(0, Number(settings.nonVideoSlots) || 0)), evidence: settings.workloadConcurrencyMode === 'Automatic' ? settings.automaticEvidenceValidationSlots : Math.min(4, Math.max(1, Number(settings.evidenceValidationSlots) || 1)), checks: Math.min(4, Math.max(1, Number(settings.checkSlots) || 1)) })}</strong>
           <small class="text-caption text-ink-3">{i18n.m.settings.workload_preview_note}</small>
         </div>
       </details>

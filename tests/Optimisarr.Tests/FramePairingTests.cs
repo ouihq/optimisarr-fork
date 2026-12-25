@@ -20,7 +20,8 @@ public class FramePairingTests
     public void A_count_decodes_the_moving_picture_stream_on_four_threads_instead_of_counting_packets()
     {
         Assert.Equal(
-            ["-v", "error", .. Optimisarr.Core.Library.MediaProbeService.InputRestrictions("/media/a.mkv"), "-threads", "4", "-select_streams", "V:0", "-count_frames",
+            ["-v", "error", .. Optimisarr.Core.Library.MediaProbeService.InputRestrictions("/media/a.mkv"), "-threads", "4", "-skip_loop_filter", "all",
+             "-select_streams", "V:0", "-count_frames",
              "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", "/media/a.mkv"],
             FramePairing.CountArguments("/media/a.mkv"));
     }
