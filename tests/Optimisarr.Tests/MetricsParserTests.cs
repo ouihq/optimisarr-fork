@@ -12,6 +12,15 @@ public sealed class MetricsParserTests
     }
 
     [Fact]
+    public void Drm_busy_time_is_shared_over_every_engine_of_that_kind()
+    {
+        var sample = DrmFdinfoParser.ParseClient(
+            "drm-client-id: 1\ndrm-engine-render: 500 ns\ndrm-engine-video: 1000 ns\ndrm-engine-capacity-video: 2");
+        Assert.Equal(500, sample!.EngineNanos["video"]);
+        Assert.Equal(500, sample.EngineNanos["render"]);
+    }
+
+    [Fact]
     public void Cpu_sample_sums_total_and_counts_idle_plus_iowait()
     {
         // user nice system idle iowait irq softirq steal

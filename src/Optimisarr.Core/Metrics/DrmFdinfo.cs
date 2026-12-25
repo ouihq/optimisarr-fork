@@ -17,6 +17,7 @@ public static class DrmFdinfoParser
     private const string ClientIdKey = "drm-client-id:";
     private const string DriverKey = "drm-driver:";
     private const string EnginePrefix = "drm-engine-";
+    private const string CapacityPrefix = "capacity-";
 
     /// <summary>
     /// Parses one fdinfo file's contents into a <see cref="DrmClientSample"/>, or null if the
@@ -33,6 +34,7 @@ public static class DrmFdinfoParser
         long? clientId = null;
         var driver = "";
         var engines = new Dictionary<string, long>(StringComparer.Ordinal);
+        var capacities = new Dictionary<string, long>(StringComparer.Ordinal);
 
         foreach (var raw in fdinfoText.Split('\n'))
         {
@@ -48,8 +50,7 @@ public static class DrmFdinfoParser
             {
                 driver = ValueAfter(line, DriverKey).Trim();
             }
-            else if (line.StartsWith(EnginePrefix, StringComparison.Ordinal)
-                && !line.StartsWith("drm-engine-capacity-", StringComparison.Ordinal))
+            else if (line.StartsWith(EnginePrefix, StringComparison.Ordinal))
             {
                 var colon = line.IndexOf(':');
                 if (colon <= EnginePrefix.Length)
@@ -63,7 +64,10 @@ public static class DrmFdinfoParser
                 var firstToken = valuePart.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
                 if (long.TryParse(firstToken, NumberStyles.Integer, CultureInfo.InvariantCulture, out var nanos) && nanos > 0)
                 {
-                    engines[engine] = nanos;
+                    if (engine.StartsWith(CapacityPrefix, StringComparison.Ordinal))
+                        capacities[engine[CapacityPrefix.Length..]] = nanos;
+                    else
+                        engines[engine] = nanos;
                 }
             }
         }
@@ -71,6 +75,12 @@ public static class DrmFdinfoParser
         if (clientId is null || engines.Count == 0)
         {
             return null;
+        }
+
+        // A GPU with two video engines counts both in one total, so full load would read as 200%.
+        foreach (var (engine, capacity) in capacities)
+        {
+            if (engines.TryGetValue(engine, out var busy)) engines[engine] = busy / capacity;
         }
 
         return new DrmClientSample(clientId.Value, driver, engines);

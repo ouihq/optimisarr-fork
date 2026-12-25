@@ -246,7 +246,7 @@ test('an empty bulk replacement result closes confirmation without implying a re
   await expect(page.getByRole('button', { name: /Replace all/ })).toHaveCount(0)
 })
 
-test('a pending replacement ignores repeated submission and Escape until its result arrives', async ({ page }) => {
+test('a pending replacement ignores repeated submission and shows its failure', async ({ page }) => {
   await mockQueue(page)
   let pending: Route | undefined
   let requests = 0
@@ -260,16 +260,49 @@ test('a pending replacement ignores repeated submission and Escape until its res
   await page.keyboard.press('Enter')
   await expect.poll(() => Boolean(pending)).toBe(true)
   await page.keyboard.press('Enter')
-  await page.keyboard.press('Escape')
-  await expect(dialog).toBeVisible()
   await expect(dialog).toHaveAttribute('aria-busy', 'true')
-  await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled()
+  await expect(dialog.locator('[data-replacing-note]')).toContainText('the work carries on')
   expect(requests).toBe(1)
   await pending!.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'The source changed; re-verify it first.' }) })
   await expect(dialog.getByRole('alert')).toContainText('The source changed')
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('[data-job-details]').getByRole('button', { name: 'Replace original' })).toBeFocused()
+})
+
+test('a replacement that fails after its dialog was closed opens it again with the reason', async ({ page }) => {
+  await mockQueue(page)
+  let pending: Route | undefined
+  await page.route('**/api/jobs/1/replace', route => { pending = route })
+  await page.goto('/#/queue')
+  await page.locator('#queue-job-1').click()
+  await page.locator('[data-job-details]').getByRole('button', { name: 'Replace original' }).click()
+  const dialog = page.locator('#queue-replacement-dialog')
+  await dialog.getByRole('button', { name: 'Replace', exact: true }).click()
+  await expect.poll(() => Boolean(pending)).toBe(true)
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await pending!.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'The source changed; re-verify it first.' }) })
+  await expect(dialog.getByRole('alert')).toContainText('The source changed')
+})
+
+test('a replacement that finishes after its dialog was closed leaves the person on the queue', async ({ page }) => {
+  await mockQueue(page)
+  let pending: Route | undefined
+  await page.route('**/api/jobs/1/replace', route => { pending = route })
+  await page.goto('/#/queue')
+  await page.locator('#queue-job-1').click()
+  const replace = page.locator('[data-job-details]').getByRole('button', { name: 'Replace original' })
+  await replace.click()
+  const dialog = page.locator('#queue-replacement-dialog')
+  await dialog.getByRole('button', { name: 'Replace', exact: true }).click()
+  await expect.poll(() => Boolean(pending)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await pending!.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+  await expect(replace).toBeEnabled()
+  await expect(page).not.toHaveURL(/quarantine/)
+  await expect(dialog).toHaveCount(0)
 })
 
 test('long replacement refusals keep cancel reachable in a short narrow viewport', async ({ page }) => {

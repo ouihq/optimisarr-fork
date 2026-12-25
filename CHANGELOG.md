@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Show the right GPU load on GPUs with more than one engine of a kind. An Intel Arc with two video engines read up to twice its real load. No migration.
+
+- The replace dialog can be closed while files move, and says that a large film can take several minutes. A failure opens it again with the reason. No migration.
+
 - **Behaviour change:** a video that saves more than its library's **Maximum allowed saving** no longer fails. It is verified in full and then waits in the Queue for a person: automatic replacement and **Replace all** skip it, and **Replace original** on that job approves it. Workers no longer discard such files. No migration.
 
 - The regular free-space check of the work folder no longer queries every other mounted drive, so an idle Optimisarr stops contacting a mounted NAS every few seconds. A finished file whose automatic replacement a library rule holds back, such as a hardlinked one, is rechecked hourly instead of every three seconds. No migration.

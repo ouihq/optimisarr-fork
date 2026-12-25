@@ -1052,6 +1052,8 @@ export const zh: Messages = {
     applied_audio_filter: "音频滤镜",
     action_replace_original: "替换原文件",
     action_replacing_ellipsis: "正在替换…",
+    replacing_note: '正在移动文件。较大的影片可能需要几分钟。你可以关闭此窗口，操作会继续进行。',
+    replacing_close: '关闭',
     action_retrying_ellipsis: "正在重试…",
     action_remove_from_queue: "从队列中删除",
     action_removing_ellipsis: "正在删除…",
