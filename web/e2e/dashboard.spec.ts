@@ -37,6 +37,7 @@ const QUEUE_CLEAR = {
   workRoot: '/work',
   waitingReason: null,
   maxConcurrentJobs: 1,
+  checkSlots: 1,
 }
 
 function liveJob(overrides: Record<string, unknown> = {}) {

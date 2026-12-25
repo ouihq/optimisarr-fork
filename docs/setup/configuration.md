@@ -113,13 +113,16 @@ setup again**.
 
 ![Encoding settings showing primary media slots and advanced workload lanes](../images/optimisarr-settings-general-dark.png)
 
-**Settings → Encoding → Queue** sets the primary media slots for video encoding and full
-container verification. Open **Advanced workload lanes** to choose **Automatic** or **Manual**.
+**Settings → Encoding → Queue** sets **Encodes at once** (video encodes) and **Checks at once**
+(the full decode, frame count and VMAF that follow each encode). A finished encode keeps its
+encode slot until a check slot is free, so unchecked outputs do not pile up on the work disk.
+Open **Advanced workload lanes** to choose **Automatic** or **Manual**.
 Automatic conservatively reserves an extra audio/image slot on servers with sufficient CPU and
 memory, and one or two slots for validating strict sidecar evidence. Manual lets you set 0–4 extra
 audio/image slots and 1–4 evidence slots; the effective capacity preview shows the result before
-you save. At zero extra audio/image slots, those jobs can still use a free primary slot. Worker
-capacity is independent of these local slots. The Queue page shows each lane's active capacity,
+you save. At zero extra audio/image slots, those jobs can still use a free encode slot. Worker
+capacity is independent of these local slots. **Checks at once** starts at 1 and applies in both
+modes. After an upgrade, the jobs in progress can be your encodes plus your checks. The Queue page shows each lane's active capacity,
 waiting work, and the current reason for a wait.
 
 ## Admin token
@@ -224,7 +227,8 @@ the former global policy into each existing library so behaviour does not change
 | Control | Behaviour |
 |---|---|
 | Library scan interval | Rescans every enabled library at the configured interval (one hour by default), the only scheduling control in global settings. Scanning also runs once at startup. A Sonarr or Radarr [import webhook](../integrations/media-servers.md#import-webhook) picks up an imported file straight away instead. |
-| Primary media slots | Bounds video encodes and full container media verification. Audio/image work can use a free slot. Advanced workload lanes provide independent extra audio/image and strict sidecar-evidence capacity. |
+| Checks at once | Bounds the full media verification that follows a local video encode, and of results from older workers (1–4, default 1). |
+| Encodes at once | Bounds video encodes. Audio/image work can use a free slot. Advanced workload lanes provide independent extra audio/image and strict sidecar-evidence capacity. |
 | CPU threads | Limits FFmpeg CPU usage where applicable. |
 | Work-disk threshold | Prevents new starts when `/work` is too full. |
 | Encoder mode | Auto, CPU, NVIDIA NVENC, Intel QSV, or VA-API. CPU is a software-encoding policy and also binds remote workers: they use their proved CPU encoder, and a worker that proved none is not offered video re-encodes. A vendor mode names this server's GPU family only; workers then use the best hardware they proved, as under Auto. |

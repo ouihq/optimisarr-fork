@@ -77,10 +77,75 @@ public sealed partial class QueueDispatcher(
     private readonly ConcurrentDictionary<int, byte> _autoReplacing = new();
     private int? _lastStartedLibraryId;
     private WorkloadLane? _lastStartedVideoClass;
-    private WorkloadSlots RunningSlots() => new(
+    // One lock for every count-then-take, so two jobs cannot take the same slot.
+    private readonly Lock _laneLock = new();
+    private int _waitingForCheck;
+    internal WorkloadSlots RunningSlots() => new(
         _running.Values.Count(work => work.Lane == WorkloadLane.Video),
         _running.Values.Count(work => work.Lane == WorkloadLane.NonVideo),
-        _running.Values.Count(work => work.Lane == WorkloadLane.Evidence));
+        _running.Values.Count(work => work.Lane == WorkloadLane.Evidence),
+        _running.Values.Count(work => work.Lane == WorkloadLane.Checks));
+
+    internal bool TryRegister(int jobId, CancellationTokenSource cancellation, WorkloadLane lane, int capacity)
+    {
+        lock (_laneLock)
+        {
+            return RunningSlots().For(lane) < capacity && _running.TryAdd(jobId, new ActiveWork(cancellation, lane));
+        }
+    }
+
+    internal void Release(int jobId)
+    {
+        if (_running.TryRemove(jobId, out var work))
+        {
+            work.Cancellation.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Moves a finished local encode from its video slot to a check slot. It keeps the video slot
+    /// while it waits, so unchecked outputs cannot pile up on the work disk.
+    /// </summary>
+    internal async Task EnterCheckLaneAsync(int jobId, CancellationToken cancellationToken)
+    {
+        if (!_running.TryGetValue(jobId, out var work) || work.Lane != WorkloadLane.Video) return;
+
+        Interlocked.Increment(ref _waitingForCheck);
+        try
+        {
+            while (true)
+            {
+                var settings = await GetQueueSettingsAsync(cancellationToken);
+                var limit = settings.EffectiveWorkloadSlots(Environment.ProcessorCount,
+                    GC.GetGCMemoryInfo().TotalAvailableMemoryBytes).Checks;
+                lock (_laneLock)
+                {
+                    if (RunningSlots().Checks < limit)
+                    {
+                        _running[jobId] = work with { Lane = WorkloadLane.Checks };
+                        break;
+                    }
+                }
+                await Task.Delay(PollInterval, cancellationToken);
+            }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _waitingForCheck);
+        }
+        Wake();
+    }
+
+    internal void ReturnToVideoLane(int jobId)
+    {
+        lock (_laneLock)
+        {
+            if (_running.TryGetValue(jobId, out var work) && work.Lane == WorkloadLane.Checks)
+            {
+                _running[jobId] = work with { Lane = WorkloadLane.Video };
+            }
+        }
+    }
     // Scratch directories an encode is writing into. A directory is momentarily empty between
     // being created and FFmpeg opening its output, and two jobs on the same media file share one
     // directory — so without this, one job's cleanup prunes another job's freshly made tree.
@@ -446,24 +511,34 @@ public sealed partial class QueueDispatcher(
 
         // Strict sidecar evidence uses a small independent lane: it must not wait for a long
         // container encode. Legacy delivered candidates still require full media verification
-        // here and therefore take video capacity.
-        var running = RunningSlots();
+        // here and therefore take check capacity.
         foreach (var (jobId, lane) in delivered)
         {
-            if (Volatile.Read(ref _draining) != 0
-                || running.For(lane) >= limits.For(lane)
-                || _running.ContainsKey(jobId)
-                || await TryClaimDeliveredAsync(jobId, stoppingToken) is not { } executionAttempt)
+            if (Volatile.Read(ref _draining) != 0) continue;
+
+            var cts = new CancellationTokenSource();
+            // Take the slot before the claim: a finishing encode may be after the same one.
+            if (!TryRegister(jobId, cts, lane, limits.For(lane)))
             {
+                cts.Dispose();
                 continue;
             }
 
-            var cts = new CancellationTokenSource();
-            _running[jobId] = new ActiveWork(cts, lane);
-            running = running.WithStarted(lane);
+            int? claimed = null;
+            try
+            {
+                claimed = await TryClaimDeliveredAsync(jobId, stoppingToken);
+            }
+            finally
+            {
+                if (claimed is null) Release(jobId);
+            }
+            if (claimed is not { } executionAttempt) continue;
+
             _ = Task.Run(() => VerifyDeliveredAsync(jobId, executionAttempt, cts.Token), CancellationToken.None);
         }
 
+        var running = RunningSlots();
         var nowLocal = TimeOnly.FromDateTime(DateTime.Now);
         var nowUtc = DateTimeOffset.UtcNow;
 
@@ -574,7 +649,7 @@ public sealed partial class QueueDispatcher(
         var latest = leases.GroupBy(lease => lease.JobId).ToDictionary(group => group.Key,
             group => group.OrderByDescending(lease => lease.AcquiredAt).First().HasStrictEvidence);
         return ids.Select(id => (id,
-            latest.GetValueOrDefault(id) ? WorkloadLane.Evidence : WorkloadLane.Video)).ToList();
+            latest.GetValueOrDefault(id) ? WorkloadLane.Evidence : WorkloadLane.Checks)).ToList();
     }
 
     // Single-writer claim: only transition if still Queued, so a job can never start twice.
@@ -862,10 +937,7 @@ public sealed partial class QueueDispatcher(
         }
         finally
         {
-            if (_running.TryRemove(jobId, out var work))
-            {
-                work.Cancellation.Dispose();
-            }
+            Release(jobId);
             await NotifyAsync();
             Wake();
         }
@@ -1288,6 +1360,8 @@ public sealed partial class QueueDispatcher(
                     // The retried work cannot fall back again, so this cannot loop.
                     if (!await RetryAfterCleanupAsync(jobId, executionAttempt, spec.OutputPath,
                         job => ResetForSoftwareDecode(job, DateTimeOffset.UtcNow), cancellationToken)) return;
+                    // shortcut: can exceed the video limit by up to the check limit (waiting could deadlock), reserve a slot if retries become common.
+                    ReturnToVideoLane(jobId);
                     arguments = preparedWork.SoftwareFallbackArguments!;
                     var retriedWork = preparedWork with
                     {
@@ -1359,10 +1433,7 @@ public sealed partial class QueueDispatcher(
         finally
         {
             foreach (var reservation in nativeReservations.AsEnumerable().Reverse()) reservation.Dispose();
-            if (_running.TryRemove(jobId, out var work))
-            {
-                work.Cancellation.Dispose();
-            }
+            Release(jobId);
             await NotifyAsync();
             Wake(); // a slot just freed up
         }
@@ -3986,6 +4057,7 @@ public sealed partial class QueueDispatcher(
         RemoteVerificationEvidence? remoteEvidence = null,
         bool encodedRemotely = false)
     {
+        await EnterCheckLaneAsync(jobId, cancellationToken);
         await WithJobAsync(jobId, job =>
         {
             job.Status = JobStatus.Verifying;
@@ -4559,8 +4631,9 @@ public sealed partial class QueueDispatcher(
             remoteWorkersOn, _ => availability.AWorkerCouldTakeWork, now);
         var localIds = local.Select(job => job.Id).ToHashSet();
         var workerWaiting = withinWindow.Count(job => !localIds.Contains(job.Id));
-        var videoWaiting = local.Count(job => JobScheduler.LaneFor(job.Kind) == WorkloadLane.Video)
-            + delivered.Count(job => job.Lane == WorkloadLane.Video);
+        var videoWaiting = local.Count(job => JobScheduler.LaneFor(job.Kind) == WorkloadLane.Video);
+        var checksWaiting = delivered.Count(job => job.Lane == WorkloadLane.Checks)
+            + Volatile.Read(ref _waitingForCheck);
         var nonVideoWaiting = local.Count(job => JobScheduler.LaneFor(job.Kind) == WorkloadLane.NonVideo);
         var evidenceWaiting = delivered.Count(job => job.Lane == WorkloadLane.Evidence);
         var workers = remoteWorkersOn
@@ -4584,6 +4657,8 @@ public sealed partial class QueueDispatcher(
         [
             new("Video", running.Video, limits.Video, videoWaiting,
                 Reason(videoWaiting, running.Video, limits.Video, "video")),
+            new("Checks", running.Checks, limits.Checks, checksWaiting,
+                Reason(checksWaiting, running.Checks, limits.Checks, "check")),
             new("NonVideo", running.NonVideo, limits.NonVideo, nonVideoWaiting,
                 Reason(nonVideoWaiting, running.NonVideo, limits.NonVideo, "non-video")),
             new("Evidence", running.Evidence, limits.Evidence, evidenceWaiting,

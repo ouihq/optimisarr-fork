@@ -61,10 +61,10 @@ test('only actively running stages pulse; waiting and suspended work stays still
 test('local slot totals exclude workers and safe replacement capacity', () => {
   assert.equal(localWorkloadCapacity({ maxConcurrentJobs: 1 }), 1)
   assert.equal(localWorkloadCapacity({ maxConcurrentJobs: 1, workloadLanes: [
-    { lane: 'Video', capacity: 1 }, { lane: 'NonVideo', capacity: 1 },
+    { lane: 'Video', capacity: 1 }, { lane: 'Checks', capacity: 1 }, { lane: 'NonVideo', capacity: 1 },
     { lane: 'Evidence', capacity: 2 }, { lane: 'Finalization', capacity: 2 },
     { lane: 'Workers', capacity: 8 },
-  ] }), 4)
+  ] }), 5)
 })
 
 test('encoder quality controls read as their short uppercase codes, whatever case the server used', () => {

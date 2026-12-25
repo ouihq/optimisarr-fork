@@ -24,10 +24,11 @@ public static class FramePairing
         sourceFrames is > 0 && sourceFrames == candidateFrames;
 
     /// <summary>What to ask ffprobe for, to count a file's pictures by decoding frames; packet counts can include non-picture packets.</summary>
-    /// <remarks>ffprobe otherwise decodes on one thread: a 30-minute 1080p H.264 file took 21 minutes to count, and 8 on four threads.</remarks>
+    /// <remarks>ffprobe otherwise decodes on one thread: a 30-minute 1080p H.264 file took 21 minutes to count, and 8 on four threads. The loop filter only smooths pixels, so skipping it saves CPU without changing the count.</remarks>
     public static IReadOnlyList<string> CountArguments(string file) =>
     [
-        "-v", "error", .. MediaProbeService.InputRestrictions(file), "-threads", "4", "-select_streams", TimestampIntegrityCheck.MovingPictureStreamSpecifier, "-count_frames",
+        "-v", "error", .. MediaProbeService.InputRestrictions(file), "-threads", "4", "-skip_loop_filter", "all",
+        "-select_streams", TimestampIntegrityCheck.MovingPictureStreamSpecifier, "-count_frames",
         "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", file,
     ];
 

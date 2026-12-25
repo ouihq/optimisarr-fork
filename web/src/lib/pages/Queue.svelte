@@ -635,8 +635,8 @@
   let logJob = $derived(jobs.find(job => job.id === logJobId) ?? null)
 
   let queuedCount = $derived(jobs.filter(job => job.status === 'Queued').length)
-  const LANE_LABELS = $derived({ Video: i18n.m.queue.lane_video, NonVideo: i18n.m.queue.lane_nonvideo, Evidence: i18n.m.queue.lane_evidence, Finalization: i18n.m.queue.lane_finalization, Workers: i18n.m.queue.lane_workers })
-  function laneLabel(lane: 'Video' | 'NonVideo' | 'Evidence' | 'Finalization' | 'Workers'): string { return LANE_LABELS[lane] }
+  const LANE_LABELS = $derived({ Video: i18n.m.queue.lane_video, Checks: i18n.m.queue.lane_checks, NonVideo: i18n.m.queue.lane_nonvideo, Evidence: i18n.m.queue.lane_evidence, Finalization: i18n.m.queue.lane_finalization, Workers: i18n.m.queue.lane_workers })
+  function laneLabel(lane: 'Video' | 'Checks' | 'NonVideo' | 'Evidence' | 'Finalization' | 'Workers'): string { return LANE_LABELS[lane] }
   async function performReplaceAll() {
     replacingAll = true
     try {

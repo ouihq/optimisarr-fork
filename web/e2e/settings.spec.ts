@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test'
 
 const settings = {
   maxConcurrentJobs: 1,
+  checkSlots: 1,
   minFreeDiskBytes: 10_737_418_240,
   cpuThreadLimit: 0,
   libraryScanIntervalHours: 1,
@@ -165,6 +166,25 @@ test('advanced workload controls preview and save independent local capacity', a
   expect(saved).toMatchObject({ workloadConcurrencyMode: 'Manual', nonVideoSlots: 2, evidenceValidationSlots: 3 })
   await page.setViewportSize({ width: 375, height: 667 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('encodes and checks at once are saved separately', async ({ page }) => {
+  await mockSettings(page)
+  let current: Record<string, unknown> = { ...settings }
+  await page.route('**/api/settings', async route => {
+    if (route.request().method() === 'PUT') current = route.request().postDataJSON()
+    return json(route, current)
+  })
+  await page.goto('/#/settings/encoding')
+  await page.locator('#max-jobs').fill('3')
+  await page.locator('#check-slots').fill('2')
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await expect.poll(() => current).toMatchObject({ maxConcurrentJobs: 3, checkSlots: 2 })
+
+  await page.locator('#check-slots').fill('9')
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await expect.poll(() => current.checkSlots).toBe(4)
+  await expect(page.locator('#check-slots')).toHaveValue('4')
 })
 
 test('strict sidecar verification defaults on and an explicit opt-out is saved', async ({ page }) => {

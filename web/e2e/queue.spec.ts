@@ -1837,6 +1837,7 @@ test('the failure headline leaves the advice to the result card and says target,
 // what finished. The list is the page, so most of the first screen belongs to its rows.
 const busyLanes = [
   { lane: 'Video', active: 1, capacity: 1, waiting: 2, reason: 'All video slots are busy.' },
+  { lane: 'Checks', active: 1, capacity: 1, waiting: 1, reason: 'All check slots are busy.' },
   { lane: 'NonVideo', active: 0, capacity: 1, waiting: 0, reason: null },
   { lane: 'Evidence', active: 0, capacity: 2, waiting: 0, reason: null },
   { lane: 'Workers', active: 0, capacity: 2, waiting: 0, reason: null },

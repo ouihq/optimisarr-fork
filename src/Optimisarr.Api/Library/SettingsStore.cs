@@ -29,13 +29,14 @@ public sealed record QueueSettings(
     bool WorkerVerificationRequired = true,
     WorkloadConcurrencyMode WorkloadConcurrencyMode = WorkloadConcurrencyMode.Automatic,
     int NonVideoSlots = 0,
-    int EvidenceValidationSlots = 2)
+    int EvidenceValidationSlots = 2,
+    int CheckSlots = 1)
 {
     public WorkloadSlots EffectiveWorkloadSlots(int processors, long availableMemoryBytes) =>
-        WorkloadConcurrencyMode == WorkloadConcurrencyMode.Automatic
+        (WorkloadConcurrencyMode == WorkloadConcurrencyMode.Automatic
             ? WorkloadSlots.Automatic(MaxConcurrentJobs, processors, availableMemoryBytes)
             : new WorkloadSlots(Math.Max(1, MaxConcurrentJobs), Math.Clamp(NonVideoSlots, 0, 4),
-                Math.Clamp(EvidenceValidationSlots, 1, 4));
+                Math.Clamp(EvidenceValidationSlots, 1, 4))) with { Checks = Math.Clamp(CheckSlots, 1, 4) };
 }
 
 /// <summary>Reads and writes well-known application settings in the database.</summary>
@@ -85,6 +86,7 @@ public sealed class SettingsStore(OptimisarrDbContext db, RemoteWorkersFeature? 
         SettingKeys.WorkloadConcurrencyMode,
         SettingKeys.NonVideoSlots,
         SettingKeys.EvidenceValidationSlots,
+        SettingKeys.CheckSlots,
         SettingKeys.MinFreeDiskBytes,
         SettingKeys.CpuThreadLimit,
         SettingKeys.LibraryScanIntervalHours,
@@ -223,6 +225,7 @@ public sealed class SettingsStore(OptimisarrDbContext db, RemoteWorkersFeature? 
                 || setting.Key == SettingKeys.WorkloadConcurrencyMode
                 || setting.Key == SettingKeys.NonVideoSlots
                 || setting.Key == SettingKeys.EvidenceValidationSlots
+                || setting.Key == SettingKeys.CheckSlots
                 || setting.Key == SettingKeys.MinFreeDiskBytes
                 || setting.Key == SettingKeys.CpuThreadLimit
                 || setting.Key == SettingKeys.LibraryScanIntervalHours
@@ -258,7 +261,8 @@ public sealed class SettingsStore(OptimisarrDbContext db, RemoteWorkersFeature? 
             ParseBool(settings.GetValueOrDefault(SettingKeys.WorkerVerificationRequired), fallback: true),
             ParseEnum(settings.GetValueOrDefault(SettingKeys.WorkloadConcurrencyMode), WorkloadConcurrencyMode.Automatic),
             Math.Clamp(ParseInt(settings.GetValueOrDefault(SettingKeys.NonVideoSlots), fallback: 0, min: 0), 0, 4),
-            Math.Clamp(ParseInt(settings.GetValueOrDefault(SettingKeys.EvidenceValidationSlots), fallback: 2, min: 1), 1, 4));
+            Math.Clamp(ParseInt(settings.GetValueOrDefault(SettingKeys.EvidenceValidationSlots), fallback: 2, min: 1), 1, 4),
+            Math.Clamp(ParseInt(settings.GetValueOrDefault(SettingKeys.CheckSlots), fallback: 1, min: 1), 1, 4));
     }
 
     /// <summary>
@@ -324,6 +328,7 @@ public sealed class SettingsStore(OptimisarrDbContext db, RemoteWorkersFeature? 
             [SettingKeys.WorkloadConcurrencyMode] = settings.WorkloadConcurrencyMode.ToString(),
             [SettingKeys.NonVideoSlots] = Math.Clamp(settings.NonVideoSlots, 0, 4).ToString(CultureInfo.InvariantCulture),
             [SettingKeys.EvidenceValidationSlots] = Math.Clamp(settings.EvidenceValidationSlots, 1, 4).ToString(CultureInfo.InvariantCulture),
+            [SettingKeys.CheckSlots] = Math.Clamp(settings.CheckSlots, 1, 4).ToString(CultureInfo.InvariantCulture),
             [SettingKeys.MinFreeDiskBytes] = Math.Max(0, settings.MinFreeDiskBytes).ToString(CultureInfo.InvariantCulture),
             [SettingKeys.CpuThreadLimit] = Math.Max(0, settings.CpuThreadLimit).ToString(CultureInfo.InvariantCulture),
             [SettingKeys.LibraryScanIntervalHours] = Math.Max(1, settings.LibraryScanIntervalHours).ToString(CultureInfo.InvariantCulture),

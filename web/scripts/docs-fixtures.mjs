@@ -58,6 +58,7 @@ export const settings = {
   workloadConcurrencyMode: 'Automatic',
   nonVideoSlots: 0,
   evidenceValidationSlots: 1,
+  checkSlots: 1,
   automaticNonVideoSlots: 1,
   automaticEvidenceValidationSlots: 2,
 }
@@ -147,6 +148,7 @@ export const jobs = files.slice(0, 6).map((file, i) => ({ id: file.id, mediaFile
 export const queue = { ...settings, canStart: true, blockedReason: null, manuallyPaused: false, manualPauseMode: 'inactive', runningEncodesSuspended: false, suspendedEncodeCount: 0, pauseFailedEncodeCount: 0, runningJobs: 1, hardwareAccelerated: true, freeDiskBytes: 680e9, workRoot: '/work', waitingReason: null,
   workloadLanes: [
     { lane: 'Video', active: 1, capacity: 1, waiting: 2, reason: 'All video slots are busy.' },
+    { lane: 'Checks', active: 0, capacity: 1, waiting: 0, reason: null },
     { lane: 'NonVideo', active: 0, capacity: 1, waiting: 0, reason: null },
     { lane: 'Evidence', active: 0, capacity: 2, waiting: 0, reason: null },
     { lane: 'Workers', active: 0, capacity: 2, waiting: 0, reason: null },

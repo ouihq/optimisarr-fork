@@ -295,6 +295,7 @@ Settings fields include:
   "evidenceValidationSlots": 1,
   "automaticNonVideoSlots": 0,
   "automaticEvidenceValidationSlots": 1,
+  "checkSlots": 1,
   "replacementAllowCrossFilesystem": false,
   "dryRunMode": false,
   "replacementQuarantineRetentionDays": 0
@@ -311,9 +312,13 @@ Older clients that omit this field from an update retain the installation's curr
 adds audio/image work beside the primary video limit, and `evidenceValidationSlots` (1–4)
 limits concurrent validation of strict sidecar evidence. Automatic mode computes those limits
 from the server's CPU and memory; the `automatic*Slots` response fields show that recommendation
-and are read-only. Older clients that omit the workload fields retain the current values.
+and are read-only. `checkSlots` (1–4, default 1) limits how many finished video encodes are
+verified at once, in both modes; `maxConcurrentJobs` limits the encodes, so jobs in progress can
+reach the sum of the two. A value outside the range returns `400 settings.checkSlots.range`.
+Older clients that omit the workload fields retain the current values.
 `GET /api/queue/status` includes `workloadLanes` with each lane's active, capacity, waiting,
-and reason values. Queued jobs enter lane waiting counts only inside their library window;
+and reason values. The `Checks` lane counts finished encodes being verified, and those waiting
+for a turn (which also still count in `Video`). Queued jobs enter lane waiting counts only inside their library window;
 delivered worker results always await a verdict. The Schedule view explains closed windows.
 A bounded finalisation lane covers replacement and
 rollback; worker slots remain controlled by the paired sidecars.

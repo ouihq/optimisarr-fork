@@ -442,7 +442,8 @@ internal sealed record SettingsDto(
     int? EvidenceValidationSlots = null,
     int? AutomaticNonVideoSlots = null,
     int? AutomaticEvidenceValidationSlots = null,
-    SuperResolutionSettingsDto? SuperResolution = null)
+    SuperResolutionSettingsDto? SuperResolution = null,
+    int? CheckSlots = null)
 {
     public static SettingsDto From(
         QueueSettings settings,
@@ -469,7 +470,8 @@ internal sealed record SettingsDto(
             GC.GetGCMemoryInfo().TotalAvailableMemoryBytes).NonVideo,
         WorkloadSlots.Automatic(settings.MaxConcurrentJobs, Environment.ProcessorCount,
             GC.GetGCMemoryInfo().TotalAvailableMemoryBytes).Evidence,
-        superResolution is null ? null : SuperResolutionSettingsDto.From(superResolution, realEsrgan ?? SuperResolutionEnginePaths.Bundled));
+        superResolution is null ? null : SuperResolutionSettingsDto.From(superResolution, realEsrgan ?? SuperResolutionEnginePaths.Bundled),
+        settings.CheckSlots);
 }
 
 /// <summary>

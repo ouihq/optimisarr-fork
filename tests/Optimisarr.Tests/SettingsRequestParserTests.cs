@@ -13,12 +13,13 @@ public sealed class SettingsRequestParserTests
         var current = new QueueSettings(1, 0, 0, 1, EncoderMode.Auto, true,
             HdrToneMapMode.Software, VerificationPolicy.Default, false, false, 0,
             WorkloadConcurrencyMode: WorkloadConcurrencyMode.Manual, NonVideoSlots: 1,
-            EvidenceValidationSlots: 3);
+            EvidenceValidationSlots: 3, CheckSlots: 2);
         var request = ValidRequest() with
         {
             WorkloadConcurrencyMode = null,
             NonVideoSlots = null,
-            EvidenceValidationSlots = null
+            EvidenceValidationSlots = null,
+            CheckSlots = null
         };
 
         Assert.True(SettingsRequestParser.TryParse(request, true, out var settings, out var error,
@@ -27,6 +28,7 @@ public sealed class SettingsRequestParserTests
         Assert.Equal(WorkloadConcurrencyMode.Manual, settings.WorkloadConcurrencyMode);
         Assert.Equal(1, settings.NonVideoSlots);
         Assert.Equal(3, settings.EvidenceValidationSlots);
+        Assert.Equal(2, settings.CheckSlots);
     }
 
     [Theory]
@@ -40,6 +42,25 @@ public sealed class SettingsRequestParserTests
             NonVideoSlots = nonVideo, EvidenceValidationSlots = evidence };
         Assert.False(SettingsRequestParser.TryParse(request, true, out _, out _));
     }
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public void An_out_of_range_check_limit_is_rejected(int checkSlots)
+    {
+        Assert.False(SettingsRequestParser.TryParse(ValidRequest() with { CheckSlots = checkSlots }, true,
+            out _, out var error));
+        Assert.Equal("settings.checkSlots.range", error?.Code);
+        Assert.Equal("Check slots must be between 1 and 4.", error?.Message);
+    }
+
+    [Fact]
+    public void A_request_without_a_check_limit_on_a_new_installation_gets_one()
+    {
+        Assert.True(SettingsRequestParser.TryParse(ValidRequest() with { CheckSlots = null }, true,
+            out var settings, out _));
+        Assert.Equal(1, settings.CheckSlots);
+    }
+
     [Fact]
     public void A_client_from_before_the_tone_map_setting_keeps_the_software_default()
     {

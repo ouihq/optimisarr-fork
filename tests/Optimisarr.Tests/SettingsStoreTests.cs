@@ -69,8 +69,9 @@ public sealed class SettingsStoreTests : IDisposable
         var settings = await new SettingsStore(db).GetQueueSettingsAsync(CancellationToken.None);
 
         Assert.Equal(1, settings.MaxConcurrentJobs);
+        Assert.Equal(1, settings.CheckSlots);
         Assert.Equal(WorkloadConcurrencyMode.Automatic, settings.WorkloadConcurrencyMode);
-        Assert.Equal(new WorkloadSlots(1, 0, 1), settings.EffectiveWorkloadSlots(2, 4L << 30));
+        Assert.Equal(new WorkloadSlots(1, 0, 1, 1), settings.EffectiveWorkloadSlots(2, 4L << 30));
         Assert.Equal(10L * 1024 * 1024 * 1024, settings.MinFreeDiskBytes);
         Assert.Equal(0, settings.CpuThreadLimit);
         Assert.Equal(1, settings.LibraryScanIntervalHours);
@@ -133,7 +134,8 @@ public sealed class SettingsStoreTests : IDisposable
                 ReplacementQuarantineRetentionDays: 30,
                 WorkloadConcurrencyMode: WorkloadConcurrencyMode.Manual,
                 NonVideoSlots: 1,
-                EvidenceValidationSlots: 3), CancellationToken.None);
+                EvidenceValidationSlots: 3,
+                CheckSlots: 2), CancellationToken.None);
         }
 
         await using var readDb = CreateDb();
@@ -141,7 +143,7 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Equal(2, settings.MaxConcurrentJobs);
         Assert.Equal(WorkloadConcurrencyMode.Manual, settings.WorkloadConcurrencyMode);
-        Assert.Equal(new WorkloadSlots(2, 1, 3), settings.EffectiveWorkloadSlots(2, 4L << 30));
+        Assert.Equal(new WorkloadSlots(2, 1, 3, 2), settings.EffectiveWorkloadSlots(2, 4L << 30));
         Assert.Equal(50L * 1024 * 1024 * 1024, settings.MinFreeDiskBytes);
         Assert.Equal(2, settings.CpuThreadLimit);
         Assert.Equal(6, settings.LibraryScanIntervalHours);
@@ -171,6 +173,25 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.DoesNotContain(
             await readDb.AppSettings.Select(setting => setting.Key).ToListAsync(),
             key => key.StartsWith("verification.", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("0", 1)]
+    [InlineData("9", 4)]
+    [InlineData("many", 1)]
+    [InlineData("3", 3)]
+    public async Task A_stored_check_limit_is_kept_in_range_in_both_workload_modes(string stored, int expected)
+    {
+        await using var db = CreateDb();
+        db.AppSettings.Add(new AppSetting { Key = SettingKeys.CheckSlots, Value = stored });
+        await db.SaveChangesAsync();
+
+        var settings = await new SettingsStore(db).GetQueueSettingsAsync(CancellationToken.None);
+
+        Assert.Equal(expected, settings.CheckSlots);
+        Assert.All(Enum.GetValues<WorkloadConcurrencyMode>(), mode => Assert.Equal(expected,
+            (settings with { WorkloadConcurrencyMode = mode }).EffectiveWorkloadSlots(2, 4L << 30).Checks));
+        Assert.Contains(SettingKeys.CheckSlots, SettingsStore.PortableSettingKeys);
     }
 
     [Fact]

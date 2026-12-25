@@ -209,7 +209,7 @@ public sealed class JobQueriesTests : IDisposable
         }
 
         await using var reopened = new OptimisarrDbContext(_options);
-        Assert.Equal([(1, WorkloadLane.Evidence), (2, WorkloadLane.Video)],
+        Assert.Equal([(1, WorkloadLane.Evidence), (2, WorkloadLane.Checks)],
             await QueueDispatcher.DeliveredWorkloadsAsync(reopened, CancellationToken.None));
     }
 

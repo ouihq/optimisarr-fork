@@ -6960,6 +6960,15 @@
               "string"
             ]
           },
+          "checkSlots": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
           "cpuThreadLimit": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
