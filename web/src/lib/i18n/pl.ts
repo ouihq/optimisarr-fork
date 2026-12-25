@@ -1154,6 +1154,8 @@ export const pl: Messages = {
     applied_audio_filter: 'Filtr audio',
     action_replace_original: 'Zastąp oryginał',
     action_replacing_ellipsis: 'Zastępowanie…',
+    replacing_note: 'Pliki są przenoszone. Duży film może zająć kilka minut. Możesz zamknąć to okno; operacja będzie trwać.',
+    replacing_close: 'Zamknij',
     action_retrying_ellipsis: 'Ponawianie…',
     action_remove_from_queue: 'Usuń z kolejki',
     action_removing_ellipsis: 'Usuwanie…',

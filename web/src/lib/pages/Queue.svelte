@@ -54,7 +54,7 @@
   const replacementPending = $derived(replacingAll || replacingId !== null)
 
   function closeReplacement() {
-    if (!replacementPending) replacementTarget = null
+    replacementTarget = null
   }
 
   function replaceAll() {
@@ -644,12 +644,14 @@
       replacementFailures = result.failures
       await load()
       if (result.failures.length > 0) {
+        replacementTarget = 'all'
         replacementError = t(i18n.m.queue.bulk_replace_failed, { count: result.failures.length.toLocaleString() })
-      } else {
+      } else if (replacementTarget) {
         replacementTarget = null
         if (result.replaced > 0) router.go('/quarantine')
       }
     } catch (err) {
+      replacementTarget = 'all'
       replacementError = err instanceof Error ? err.message : i18n.m.queue.error_replace_all
     } finally {
       replacingAll = false
@@ -662,9 +664,13 @@
       if (belowTarget) await api.acceptJobBelowTarget(job.id, job.executionAttempt ?? 0)
       else await api.replaceFromJob(job.id)
       await load()
-      replacementTarget = null
-      router.go('/quarantine')
+      // Closed while the files moved: leave the person where they are.
+      if (replacementTarget) {
+        replacementTarget = null
+        router.go('/quarantine')
+      }
     } catch (err) {
+      replacementTarget = job
       replacementError = err instanceof Error ? err.message : belowTarget ? i18n.m.queue.error_accept : i18n.m.queue.error_replace
     } finally {
       replacingId = null
@@ -974,8 +980,9 @@
         {/if}
       </Banner>
     {/if}
+    {#if replacementPending}<p class="mb-4" role="status" data-replacing-note>{i18n.m.queue.replacing_note}</p>{/if}
     <div class="flex justify-end gap-3">
-      <button class="btn btn-ghost" onclick={closeReplacement} disabled={replacementPending}>{i18n.m.common.cancel}</button>
+      <button class="btn btn-ghost" onclick={closeReplacement}>{replacementPending ? i18n.m.queue.replacing_close : i18n.m.common.cancel}</button>
       <button class="btn btn-primary" onclick={confirmReplacement} disabled={replacementPending}>{acceptingBelowTarget && replacementTarget !== 'all'
         ? replacementPending ? i18n.m.queue.action_accepting : i18n.m.queue.action_accept_confirm
         : replacementPending ? i18n.m.queue.action_replacing_ellipsis : i18n.m.queue.action_replace}</button>
