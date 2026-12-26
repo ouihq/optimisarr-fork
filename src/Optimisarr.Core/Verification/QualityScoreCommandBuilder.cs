@@ -103,7 +103,11 @@ public sealed record QualityMeasurementContext(
     // How many pictures the reference really holds, when they were counted. A variable-frame-rate
     // file can report 29.97 fps while holding 25.5 a second, so a window placed at the reported
     // rate can start after its last frame and score nothing. Frame windows are placed by this count.
-    int? ReferenceFrameCount = null);
+    int? ReferenceFrameCount = null,
+    // When each picture of either file is shown, in order. With both, a sampled window seeks to its
+    // own frame numbers instead of decoding everything before them; pairing stays by frame number.
+    IReadOnlyList<double>? ReferenceFrameTimes = null,
+    IReadOnlyList<double>? DistortedFrameTimes = null);
 
 public sealed record VmafEncodedVideo(int Width, int Height, int BitDepth);
 
@@ -187,6 +191,7 @@ public static class QualityScoreCommandBuilder
                 && context.MeasureDurationSeconds is > 0);
 
     private const int SampleSeekPrerollSeconds = 5;
+    private const int FrameSeekPreroll = 240;
     internal const string DefaultRenderDevice = "/dev/dri/renderD128";
 
     public static QualityScoreCommand Build(
@@ -266,6 +271,12 @@ public static class QualityScoreCommandBuilder
         // matching initial PTS. Absolute indices preserve correspondence without optimising
         // away a genuinely duplicated or missing picture (#406).
         var sequential = pairFrames && !completeFramePairing;
+        var frameSeek = sequential && context.ReferenceFrameTimes is not null && context.DistortedFrameTimes is not null;
+        var distortedWindow = sequential ? WindowFrames(context, context.DistortedStartSeconds!.Value) : default;
+        var referenceWindow = sequential ? WindowFrames(context, context.ReferenceStartSeconds!.Value) : default;
+        // Decoding starts a little before the window, so a decoder's first pictures are never scored.
+        var distortedSeek = frameSeek ? (int)Math.Max(0, distortedWindow.First - FrameSeekPreroll) : 0;
+        var referenceSeek = frameSeek ? (int)Math.Max(0, referenceWindow.First - FrameSeekPreroll) : 0;
         // A cleaned reference is named in the report, because the score then says nothing about the cleaning itself.
         if (context.ReferenceDenoise != Queue.NoiseReduction.Off)
         {
@@ -276,7 +287,7 @@ public static class QualityScoreCommandBuilder
             acceleration,
             context.FrameSubsample,
             context.ReferenceFrameRate,
-            pairFrames) + (sequential ? ", sequential decode" : "");
+            pairFrames) + (frameSeek ? ", frame-exact seek" : sequential ? ", sequential decode" : "");
         var scale =
             $"scale={referenceWidth}:{referenceHeight}:" +
             "flags=bicubic:in_range=auto:out_range=tv";
@@ -296,8 +307,7 @@ public static class QualityScoreCommandBuilder
         var distortedTimeline = completeFramePairing
             ? CompleteFrameTimeline(context.ReferenceFrameRate!.Value)
             : sequential
-            ? SequentialFrameTimeline(context.DistortedStartSeconds!.Value, context.MeasureDurationSeconds!.Value, context.ReferenceFrameRate!.Value,
-                context.ReferenceFrameCount, context.ReferenceDurationSeconds)
+            ? SequentialFrameTimeline(distortedWindow.First - distortedSeek, distortedWindow.End - distortedSeek, context.ReferenceFrameRate!.Value)
             : TimelinePreparation(
                 context.DistortedStartSeconds,
                 distortedInputStart,
@@ -308,8 +318,7 @@ public static class QualityScoreCommandBuilder
         var referenceTimeline = completeFramePairing
             ? CompleteFrameTimeline(context.ReferenceFrameRate!.Value)
             : sequential
-            ? SequentialFrameTimeline(context.ReferenceStartSeconds!.Value, context.MeasureDurationSeconds!.Value, context.ReferenceFrameRate!.Value,
-                context.ReferenceFrameCount, context.ReferenceDurationSeconds)
+            ? SequentialFrameTimeline(referenceWindow.First - referenceSeek, referenceWindow.End - referenceSeek, context.ReferenceFrameRate!.Value)
             : TimelinePreparation(
                 context.ReferenceStartSeconds,
                 referenceInputStart,
@@ -365,6 +374,7 @@ public static class QualityScoreCommandBuilder
             arguments.Add("-ss");
             arguments.Add(FormatSeconds(distortedInputStart.Value));
         }
+        AppendFrameSeek(arguments, context.DistortedFrameTimes, distortedSeek);
         AppendInputAcceleration(arguments, acceleration);
         // libvmaf requires distorted first and reference second.
         arguments.AddRange(MediaProbeService.InputRestrictions(distortedPath));
@@ -379,6 +389,7 @@ public static class QualityScoreCommandBuilder
             arguments.Add("-ss");
             arguments.Add(FormatSeconds(referenceInputStart.Value));
         }
+        AppendFrameSeek(arguments, context.ReferenceFrameTimes, referenceSeek);
         AppendInputAcceleration(arguments, acceleration);
         arguments.AddRange(MediaProbeService.InputRestrictions(referencePath));
         arguments.AddRange(["-threads", boundedThreads.ToString(CultureInfo.InvariantCulture)]);
@@ -555,20 +566,31 @@ public static class QualityScoreCommandBuilder
         return cadence.Length == 0 ? $"{cut},setpts=N" : $"{cut},{cadence.TrimEnd(',')}";
     }
 
-    private static string SequentialFrameTimeline(
-        int startSeconds, int durationSeconds, double frameRate, int? frameCount, double? referenceDurationSeconds)
+    private static (long First, long End) WindowFrames(QualityMeasurementContext context, int startSeconds)
     {
         // Seconds become frame numbers at the rate the file really holds pictures when it was
         // counted, and the window is kept inside the file, ending at its last frame if need be.
-        var counted = frameCount is > 0 && referenceDurationSeconds is > 0 && double.IsFinite(referenceDurationSeconds.Value);
-        var indexRate = counted ? frameCount!.Value / referenceDurationSeconds!.Value : frameRate;
+        var frameCount = context.ReferenceFrameCount;
+        var counted = frameCount is > 0 && context.ReferenceDurationSeconds is > 0 && double.IsFinite(context.ReferenceDurationSeconds.Value);
+        var indexRate = counted ? frameCount!.Value / context.ReferenceDurationSeconds!.Value : context.ReferenceFrameRate!.Value;
         var first = (long)Math.Round(startSeconds * indexRate);
-        var length = (long)Math.Round(durationSeconds * indexRate);
+        var length = (long)Math.Round(context.MeasureDurationSeconds!.Value * indexRate);
         if (counted && first + length > frameCount!.Value)
         {
             first = Math.Max(0, frameCount.Value - length);
         }
-        var end = counted ? Math.Min(first + length, frameCount!.Value) : first + length;
+        return (first, counted ? Math.Min(first + length, frameCount!.Value) : first + length);
+    }
+
+    // Half-way between two pictures, so container timestamp rounding cannot move the first one kept.
+    private static void AppendFrameSeek(List<string> arguments, IReadOnlyList<double>? times, int frame)
+    {
+        if (times is null || frame <= 0) return;
+        arguments.AddRange(["-seek_timestamp", "1", "-ss", FormatSeconds((times[frame - 1] + times[frame]) / 2)]);
+    }
+
+    private static string SequentialFrameTimeline(long first, long end, double frameRate)
+    {
         var step = (long)Math.Round(1_000_000 / frameRate);
         return $"trim=start_frame={first}:end_frame={end},settb=AVTB,setpts=N*{step}";
     }

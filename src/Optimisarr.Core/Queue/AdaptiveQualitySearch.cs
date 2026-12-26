@@ -27,6 +27,9 @@ public sealed record AdaptiveQualityProbe(
 public sealed record AdaptiveQualityDecision(int? NextQuality, int SelectedQuality, bool FellBack, string Reason)
 {
     public bool Complete => NextQuality is null;
+
+    /// <summary>Every sample missed the target, including at the highest quality the search allows.</summary>
+    public bool Unreachable { get; init; }
 }
 
 /// <summary>
@@ -105,8 +108,9 @@ public static class AdaptiveQualitySearch
         var passes = distinct.Where(probe => probe.MeetsTarget).Select(probe => probe.Quality).ToList();
         if (passes.Count == 0)
         {
-            return Complete(baseline, fellBack: true,
-                "No sampled quality cleared the target; using the library quality and final verification.");
+            return Complete(distinct[0].Quality, fellBack: true,
+                "No sampled quality cleared the target; using the highest quality tried and final verification.")
+                with { Unreachable = true };
         }
 
         var highestPass = passes.Max();
@@ -218,8 +222,9 @@ public static class AdaptiveQualitySearch
         var passing = probes.Where(probe => probe.MeetsTarget).ToList();
         return passing.Count > 0
             ? Complete(MostSpaceEfficientPass(passing), fellBack: false, reason)
-            : Complete(baseline, fellBack: true,
-                "No sampled quality cleared the target; using the library quality and final verification.");
+            : Complete(probes[0].Quality, fellBack: true,
+                "No sampled quality cleared the target; using the highest quality tried and final verification.")
+                with { Unreachable = true };
     }
 
     private static int MostSpaceEfficientPass(IEnumerable<AdaptiveQualityProbe> probes) =>

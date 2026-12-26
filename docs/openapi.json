@@ -944,6 +944,28 @@
         ],
         "type": "object"
       },
+      "BatchReplaceRequest": {
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
       "BatchRetryRequest": {
         "properties": {
           "higherQuality": {
@@ -2811,6 +2833,10 @@
               "null",
               "string"
             ]
+          },
+          "waitingForCheck": {
+            "default": false,
+            "type": "boolean"
           },
           "waitingForResources": {
             "default": false,
@@ -9516,6 +9542,39 @@
         },
         "responses": {
           "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Admin token required when OPTIMISARR_ADMIN_TOKEN is set on the server."
+          }
+        },
+        "tags": [
+          "Queue"
+        ]
+      }
+    },
+    "/api/jobs/batch/replace": {
+      "post": {
+        "operationId": "BatchReplaceJobs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchReplaceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkReplacementResult"
+                }
+              }
+            },
             "description": "OK"
           },
           "401": {

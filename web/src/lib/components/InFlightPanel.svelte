@@ -39,7 +39,7 @@
     if (isJobSuspended(job, queue)) return i18n.m.queue.now_paused
     if (job.finalizing) return i18n.m.queue.phase_finalizing
     const phase = verificationPhase(job)
-    if (phase === 'waiting') return i18n.m.queue.status_awaitingverification
+    if (phase === 'waiting') return job.waitingForCheck ? i18n.m.app.lead_waiting : i18n.m.queue.status_awaitingverification
     if (phase === 'evidence') return i18n.m.queue.phase_evidence
     if (phase === 'media') return i18n.m.queue.phase_media
     if (job.workerName && job.remoteStage) {

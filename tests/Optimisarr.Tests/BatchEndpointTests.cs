@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -293,6 +294,35 @@ public sealed class BatchEndpointTests(AdminTokenAuthEndpointTests.TokenedApi ap
     }
 
     private sealed record Fixture(int LibraryId, int[] MediaFiles, int[] Jobs, string[] Paths);
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("{\"ids\":null}")]
+    [InlineData("{\"ids\":[]}")]
+    [InlineData("{\"ids\":[0,-1]}")]
+    [InlineData("{\"ids\":\"all\"}")]
+    public async Task A_batch_replace_without_a_usable_selection_is_refused_and_never_means_all(string body)
+    {
+        using var client = api.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", AdminTokenAuthEndpointTests.TokenedApi.Token);
+        var fixture = await SeedAsync(api, ("ready.mkv", JobStatus.ReadyToReplace));
+        try
+        {
+            using var response = await client.PostAsync("/api/jobs/batch/replace",
+                new StringContent(body, Encoding.UTF8, "application/json"));
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+            using var scope = api.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<OptimisarrDbContext>();
+            Assert.Equal(JobStatus.ReadyToReplace, (await db.Jobs.AsNoTracking().SingleAsync(job => job.Id == fixture.Jobs[0])).Status);
+        }
+        finally
+        {
+            await CleanupAsync(api, fixture);
+        }
+    }
 
     private static async Task<Fixture> SeedAsync(
         AdminTokenAuthEndpointTests.TokenedApi api,

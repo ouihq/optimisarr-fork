@@ -137,6 +137,39 @@ test('replace all confirms on page, replaces every ready job in one request, and
   expect(bulkRequests()).toBe(1)
 })
 
+test('selected ready jobs are replaced together and other picked rows are skipped', async ({ page }) => {
+  const bulkRequests = await mockQueue(page, { exceededSavingLimitPercent: 65 })
+  const sent: unknown[] = []
+  await page.route('**/api/jobs/batch/replace', route => {
+    sent.push(route.request().postDataJSON())
+    return json(route, { attempted: 2, replaced: 2, failures: [] })
+  })
+  await page.goto('/#/queue')
+  await expect(page.locator('[data-over-limit-row]')).toHaveText('Over the 65% saving limit')
+  await page.getByRole('checkbox', { name: 'Select every job in this list' }).check()
+  const toolbar = page.locator('[data-queue-batch]')
+  await expect(toolbar.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  await expect(toolbar.locator('[data-batch-retry-unavailable]')).toHaveCount(0)
+  await toolbar.getByRole('button', { name: 'Replace 2', exact: true }).click()
+  const dialog = page.locator('#queue-replacement-dialog')
+  await expect(dialog).toContainText('Replace 2 selected verified outputs?')
+  await expect(dialog.locator('[data-replace-over-limit]')).toContainText('1 of them')
+  expect(sent).toEqual([])
+  await dialog.getByRole('button', { name: 'Replace', exact: true }).click()
+  await expect(page).toHaveURL(/#\/quarantine$/)
+  expect(sent).toEqual([{ ids: [1, 2] }])
+  expect(bulkRequests()).toBe(0)
+})
+
+test('a selection with nothing ready offers no replace and says why retry is off', async ({ page }) => {
+  await mockQueue(page)
+  await page.goto('/#/queue')
+  await page.getByRole('checkbox', { name: /Select Film 3/ }).check()
+  const toolbar = page.locator('[data-queue-batch]')
+  await expect(toolbar.locator('[data-batch-retry-unavailable]')).toBeVisible()
+  await expect(toolbar.getByRole('button', { name: /^Replace/ })).toHaveCount(0)
+})
+
 test('replacement refusal stays visible above the job details and allows a retry', async ({ page }) => {
   await mockQueue(page)
   let requests = 0

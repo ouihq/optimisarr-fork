@@ -14,7 +14,11 @@ public sealed record TimestampIntegrity(
     int NonMonotonicCount,
     string? FirstRegressionDetail,
     double? LastPresentationSeconds,
-    double? FirstPresentationSeconds = null);
+    double? FirstPresentationSeconds = null)
+{
+    /// <summary>When each picture is shown, in order; null unless every packet has its own distinct time.</summary>
+    public IReadOnlyList<double>? PresentationTimes { get; init; }
+}
 
 /// <summary>
 /// Pure parser for one packet per line as <c>pts_time,dts_time,duration_time</c>, as emitted by
@@ -69,13 +73,25 @@ internal sealed class PacketTimestampAccumulator
     private double? _earliestDts;
     private double? _latestPts;
     private double? _lastPresentationEndpoint;
+    private readonly List<double> _presentationTimes = [];
 
     public TimestampIntegrity Result => new(
         _timestampCount,
         _regressions,
         _firstRegression,
         _lastPresentationEndpoint,
-        _earliestPts ?? _earliestDts);
+        _earliestPts ?? _earliestDts) { PresentationTimes = OrderedTimes() };
+
+    private double[]? OrderedTimes()
+    {
+        if (_presentationTimes.Count != _timestampCount) return null;
+        var ordered = _presentationTimes.Order().ToArray();
+        for (var i = 1; i < ordered.Length; i++)
+        {
+            if (ordered[i] <= ordered[i - 1]) return null;
+        }
+        return ordered;
+    }
 
     public void AddLine(string line)
     {
@@ -91,6 +107,7 @@ internal sealed class PacketTimestampAccumulator
 
         if (hasPts)
         {
+            _presentationTimes.Add(pts);
             if (_earliestPts is not { } earliest || pts < earliest)
             {
                 _earliestPts = pts;

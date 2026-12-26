@@ -77,6 +77,7 @@ public sealed class AdminTokenAuthEndpointTests
     [InlineData("POST", "/api/jobs/1/approve-size-preflight")]
     [InlineData("POST", "/api/jobs/batch/remove")]
     [InlineData("POST", "/api/jobs/batch/retry")]
+    [InlineData("POST", "/api/jobs/batch/replace")]
     [InlineData("POST", "/api/media/batch/exclude")]
     [InlineData("POST", "/api/exclusions/batch/remove")]
     [InlineData("POST", "/api/media/batch/probe")]

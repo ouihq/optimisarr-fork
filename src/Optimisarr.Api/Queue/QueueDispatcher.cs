@@ -75,14 +75,21 @@ public sealed partial class QueueDispatcher(
     private bool _startupCleanupDeferred;
     private StartupWorkRecovery StartupRecovery => _startupRecovery ??=
         new(scopeFactory, _workRoot, claims, logger, IsWorkDirectoryReserved);
-    private sealed record ActiveWork(CancellationTokenSource Cancellation, WorkloadLane Lane);
+    private sealed record ActiveWork(CancellationTokenSource Cancellation, WorkloadLane Lane)
+    {
+        /// <summary>Order in the wait for a check slot; 0 when not waiting.</summary>
+        public long CheckTicket { get; init; }
+    }
+    // shortcut: a fixed cap on finished encodes that wait for a check with no encode slot, so
+    // unchecked outputs stay bounded on the work disk; make it a setting if checks stay the bottleneck.
+    private const int MaxCheckBacklog = 2;
     private readonly ConcurrentDictionary<int, ActiveWork> _running = new();
     private readonly ConcurrentDictionary<int, byte> _autoReplacing = new();
     private int? _lastStartedLibraryId;
     private WorkloadLane? _lastStartedVideoClass;
     // One lock for every count-then-take, so two jobs cannot take the same slot.
     private readonly Lock _laneLock = new();
-    private int _waitingForCheck;
+    private long _lastCheckTicket;
     internal WorkloadSlots RunningSlots() => new(
         _running.Values.Count(work => work.Lane == WorkloadLane.Video),
         _running.Values.Count(work => work.Lane == WorkloadLane.NonVideo),
@@ -106,14 +113,16 @@ public sealed partial class QueueDispatcher(
     }
 
     /// <summary>
-    /// Moves a finished local encode from its video slot to a check slot. It keeps the video slot
-    /// while it waits, so unchecked outputs cannot pile up on the work disk.
+    /// Moves a finished local encode from its video slot to a check slot, oldest first. While it
+    /// waits it gives up the video slot so the next encode can start, unless the backlog of
+    /// unchecked outputs is already full.
     /// </summary>
     internal async Task EnterCheckLaneAsync(int jobId, CancellationToken cancellationToken)
     {
         if (!_running.TryGetValue(jobId, out var work) || work.Lane != WorkloadLane.Video) return;
 
-        Interlocked.Increment(ref _waitingForCheck);
+        var ticket = Interlocked.Increment(ref _lastCheckTicket);
+        lock (_laneLock) _running[jobId] = work with { CheckTicket = ticket };
         try
         {
             while (true)
@@ -121,23 +130,42 @@ public sealed partial class QueueDispatcher(
                 var settings = await GetQueueSettingsAsync(cancellationToken);
                 var limit = settings.EffectiveWorkloadSlots(Environment.ProcessorCount,
                     GC.GetGCMemoryInfo().TotalAvailableMemoryBytes).Checks;
+                var freed = false;
                 lock (_laneLock)
                 {
-                    if (RunningSlots().Checks < limit)
+                    if (RunningSlots().Checks < limit
+                        && !_running.Values.Any(other => other.CheckTicket > 0 && other.CheckTicket < ticket))
                     {
                         _running[jobId] = work with { Lane = WorkloadLane.Checks };
                         break;
                     }
+                    if (_running[jobId].Lane == WorkloadLane.Video
+                        && _running.Values.Count(other => other.Lane == WorkloadLane.AwaitingCheck) < MaxCheckBacklog)
+                    {
+                        _running[jobId] = _running[jobId] with { Lane = WorkloadLane.AwaitingCheck };
+                        freed = true;
+                    }
+                }
+                if (freed)
+                {
+                    Wake();
+                    await NotifyAsync();
                 }
                 await Task.Delay(PollInterval, cancellationToken);
             }
         }
         finally
         {
-            Interlocked.Decrement(ref _waitingForCheck);
+            lock (_laneLock)
+            {
+                if (_running.TryGetValue(jobId, out var current)) _running[jobId] = current with { CheckTicket = 0 };
+            }
         }
         Wake();
     }
+
+    /// <summary>Whether this process has finished encoding the job and is waiting to check it.</summary>
+    public bool IsWaitingForCheck(int jobId) => _running.TryGetValue(jobId, out var work) && work.CheckTicket > 0;
 
     internal void ReturnToVideoLane(int jobId)
     {
@@ -1426,7 +1454,7 @@ public sealed partial class QueueDispatcher(
         {
             logger.LogError(ex, "Job {JobId} failed", jobId);
             if (await CompleteAsync(jobId, JobStatus.Failed, error: ex.Message, executionAttempt: executionAttempt,
-                countFailure: ex is not LibraryUnavailableException))
+                countFailure: ex is not (LibraryUnavailableException or MeasurementKilledException)))
                 await NotifyJobFailedAsync(jobId, ex.Message);
         }
         finally
@@ -1503,6 +1531,8 @@ public sealed partial class QueueDispatcher(
         // verification report's context so the record explains itself.
         string? SoftwareDecodeRetryReason = null,
         bool BypassSizePreflight = false,
+        // The quality search missed the target even at the highest quality it may try.
+        bool TargetUnreachable = false,
         bool AdaptiveAudioQuality = false,
         bool AdaptiveImageQuality = false,
         PerceptualSearchSummary? PerceptualSearch = null,
@@ -2901,7 +2931,7 @@ public sealed partial class QueueDispatcher(
                     LogSizeForecast(logger, jobId, sizeReview);
                     return await FinishAdaptiveSelectionAsync(
                         jobId,
-                        RebuildWorkAtQuality(work, decision.SelectedQuality),
+                        RebuildWorkAtQuality(work, decision.SelectedQuality) with { TargetUnreachable = decision.Unreachable },
                         decision.SelectedQuality,
                         decision.FellBack,
                         decision.Reason,
@@ -2942,7 +2972,7 @@ public sealed partial class QueueDispatcher(
                     AdaptiveProbeReport.Describe(candidate, policy));
             }
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or MeasurementKilledException)
         {
             throw;
         }
@@ -3117,6 +3147,10 @@ public sealed partial class QueueDispatcher(
                     index + 1,
                     qualityValue,
                     result.Error);
+                // The full file is measured with the same tool at the same size, so encoding it would
+                // spend the time only to fail the same way.
+                if (!work.IsDisposable && QualityScoreService.WasKilled(result.Error))
+                    throw new MeasurementKilledException(result.Error! + " The full encode was not run.");
                 return null;
             }
 
@@ -3174,6 +3208,8 @@ public sealed partial class QueueDispatcher(
         await NotifyAsync();
         return work;
     }
+
+    private sealed class MeasurementKilledException(string message) : Exception(message);
 
     internal async Task RejectPredictedSizeAsync(
         int jobId, int selectedQuality, string? encoder, SizePreflightAssessment forecast, CancellationToken cancellationToken)
@@ -4044,7 +4080,6 @@ public sealed partial class QueueDispatcher(
         RemoteVerificationEvidence? remoteEvidence = null,
         bool encodedRemotely = false)
     {
-        await EnterCheckLaneAsync(jobId, cancellationToken);
         await WithJobAsync(jobId, job =>
         {
             job.Status = JobStatus.Verifying;
@@ -4053,6 +4088,7 @@ public sealed partial class QueueDispatcher(
             job.Progress = 0;
             job.UpdatedAt = DateTimeOffset.UtcNow;
         }, cancellationToken);
+        await EnterCheckLaneAsync(jobId, cancellationToken);
         await NotifyAsync();
 
         await using var sourceGuard = work.IsDisposable && work.WorkerSample is null ? null : FileContentIdentity.OpenAttemptGuard(work.Original.Path, "The source is unavailable for verification.");
@@ -4197,9 +4233,12 @@ public sealed partial class QueueDispatcher(
                 return VerificationDisposition.RetryWithSoftwareDecode;
             }
 
+            // The search already went to its highest quality, so another encode and check would only
+            // delay the person's decision whether this output is good enough.
+            var qualityRetries = work.TargetUnreachable ? 1 : work.VideoQuality?.RetryCount ?? 0;
             if (sourceFailure is null && !work.IsDisposable && VmafRetryPolicy.ShouldRetry(
                     outcome.Report,
-                    work.VideoQuality?.RetryCount ?? 0,
+                    qualityRetries,
                     work.VideoQuality?.Effective))
             {
                 await QueueHigherQualityRetryAsync(jobId, executionAttempt, outputPath);
@@ -4214,6 +4253,9 @@ public sealed partial class QueueDispatcher(
             {
                 summary += $". Retry skipped: {sourceFailure} failed on the unchanged source.";
             }
+            // A killed measurement is the host's fault, not a verdict on the file.
+            var killed = QualityScoreService.WasKilled(outcome.Report.Vmaf?.Error);
+            if (killed) summary += ". " + outcome.Report.Vmaf!.Error;
             logger.LogWarning(
                 "Job {JobId} verification failed: {Failures}",
                 jobId,
@@ -4222,9 +4264,10 @@ public sealed partial class QueueDispatcher(
                 jobId,
                 JobStatus.Failed,
                 error: summary,
+                countFailure: !killed,
                 immediateAutoExclusion: AutoExclusionPolicy.ImmediateReason(
                     outcome.Report,
-                    work.VideoQuality?.RetryCount ?? 0,
+                    qualityRetries,
                     work.VideoQuality?.Effective));
             await NotifyJobFailedAsync(jobId, summary);
             return VerificationDisposition.Finished;
@@ -4628,7 +4671,7 @@ public sealed partial class QueueDispatcher(
         var workerWaiting = withinWindow.Count(job => !localIds.Contains(job.Id));
         var videoWaiting = local.Count(job => JobScheduler.LaneFor(job.Kind) == WorkloadLane.Video);
         var checksWaiting = delivered.Count(job => job.Lane == WorkloadLane.Checks)
-            + Volatile.Read(ref _waitingForCheck);
+            + _running.Values.Count(work => work.CheckTicket > 0);
         var nonVideoWaiting = local.Count(job => JobScheduler.LaneFor(job.Kind) == WorkloadLane.NonVideo);
         var evidenceWaiting = delivered.Count(job => job.Lane == WorkloadLane.Evidence);
         var workers = remoteWorkersOn

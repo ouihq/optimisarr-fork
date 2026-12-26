@@ -21,7 +21,7 @@
   let status = $derived(paused ? i18n.m.queue.now_paused : job.status === 'Leased'
     ? (job.remoteStage === 'Encoding' ? t(i18n.m.queue.now_remote, { worker: job.workerName ?? '?' }) : job.remoteStage === 'Delivering' ? t(i18n.m.queue.remote_returning, { worker: job.workerName ?? '?' }) : t(i18n.m.queue.remote_job, { worker: job.workerName ?? '?' }))
     : job.finalizing ? i18n.m.queue.phase_finalizing
-    : phase === 'waiting' ? job.workerName ? t(i18n.m.queue.now_returned, { worker: job.workerName }) : i18n.m.queue.status_awaitingverification
+    : phase === 'waiting' ? job.workerName ? t(i18n.m.queue.now_returned, { worker: job.workerName }) : job.waitingForCheck ? i18n.m.app.lead_waiting : i18n.m.queue.status_awaitingverification
     : phase === 'evidence' ? i18n.m.queue.phase_evidence
     : job.status === 'Transcoding' ? i18n.m.queue.now_encoding : job.status === 'Probing' ? i18n.m.queue.now_probing : i18n.m.queue.now_verifying)
 </script>

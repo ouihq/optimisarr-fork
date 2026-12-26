@@ -161,6 +161,13 @@ public sealed class VerificationService(
             : await CreateReferenceClipAsync(original, clip, cancellationToken, scratch?.Capture);
         var reference = preparedReference.Snapshot;
 
+        var requirePictureRetention = clip is null && reference.Kind == MediaKind.Video && reference.FrameRate is null;
+        // The source is counted on the CPU, the independent reference for picture retention. With cores
+        // to spare it runs beside the output decode; a failed decode or cancellation stops it.
+        using var countStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Task<int?>? sourceCount = remoteEvidence is null && requirePictureRetention && Environment.ProcessorCount >= 8
+            ? timestamps.CountDecodedFramesAsync(reference.Path, countStop.Token)
+            : null;
         try
         {
             var decodeResult = remoteEvidence?.Decode ?? await decode.CheckAsync(outputPath, cancellationToken);
@@ -168,6 +175,17 @@ public sealed class VerificationService(
             // it replaceable. Keep already-supplied sidecar evidence for diagnosis, but do not
             // read both large files repeatedly after an AV1 parser error on the server.
             var inspectFullFile = decodeResult.Healthy || remoteEvidence is not null;
+            int? sourceDecodedFrames = remoteEvidence?.SourceDecodedFrameCount;
+            int? candidateDecodedFrames = remoteEvidence?.CandidateDecodedFrameCount;
+            if (remoteEvidence is null && requirePictureRetention && inspectFullFile)
+            {
+                // Awaited before the source packet scans so two readers never share the source.
+                sourceDecodedFrames = await (sourceCount
+                    ?? timestamps.CountDecodedFramesAsync(reference.Path, cancellationToken));
+                // The health check already decoded every output picture; count again only if it could not say.
+                candidateDecodedFrames = decodeResult.DecodedFrames
+                    ?? await timestamps.CountCandidateDecodedFramesAsync(outputPath, vmafAcceleration, cancellationToken);
+            }
             // Strict audio evidence has its own packet scan; legacy local audio keeps its existing path.
             var timestampResult = (reference.Kind == MediaKind.Audio ? remoteEvidence?.CandidateAudio : remoteEvidence?.CandidateVideo) ?? (!inspectFullFile || reference.Kind != MediaKind.Video
                 ? TimestampCheckResult.NotMeasured
@@ -234,15 +252,6 @@ public sealed class VerificationService(
             // a removed track (e.g. dropping a foreign 7.1 track must not excuse downmixing the
             // kept one, and must not demand 8 channels the output was never meant to have).
             var keptAudioTracks = KeptAudioTracks(originalProbe, reference.RemovedAudioStreamIndexes);
-            var requirePictureRetention = clip is null && reference.Kind == MediaKind.Video && reference.FrameRate is null;
-            int? sourceDecodedFrames = remoteEvidence?.SourceDecodedFrameCount;
-            int? candidateDecodedFrames = remoteEvidence?.CandidateDecodedFrameCount;
-            if (remoteEvidence is null && requirePictureRetention && inspectFullFile)
-            {
-                (sourceDecodedFrames, candidateDecodedFrames) = await timestamps.CountSourceAndCandidateAsync(
-                    reference.Path, outputPath, vmafAcceleration, cancellationToken);
-            }
-
             // VMAF is expensive (a second full decode of both files), so run it only for
             // video that was actually re-encoded. Remuxes preserve the encoded frames, while
             // audio and image jobs have their own applicable verification gates.
@@ -273,44 +282,72 @@ public sealed class VerificationService(
                 var pairDecodedFrames = clip is null && reference.FrameRate is null
                     && FramePairing.Applies(
                         sourceDecodedFrames, candidateDecodedFrames);
-                var measurements = new List<QualityResult>(windows.Count);
-                for (var index = 0; index < windows.Count; index++)
+                QualityMeasurementContext? Context(VmafWindow window) => QualityContext(
+                    reference,
+                    originalProbe,
+                    outputProbe,
+                    // A preview's stream-copied clip is not the file VMAF reads, so its
+                    // container lead says nothing about the reference actually decoded.
+                    clip is null ? QueueDispatcher.ContainerLeadSeconds(originalProbe) : null,
+                    clip is null ? QueueDispatcher.ContainerLeadSeconds(outputProbe) : null,
+                    clip?.StartSeconds,
+                    window.StartSeconds,
+                    window.DurationSeconds,
+                    referenceVideoDuration,
+                    policy.VmafFrameSubsample,
+                    vmafAcceleration,
+                    // Equal frame counts mean frame k of the candidate is frame k of the
+                    // source, whatever its timestamps say. A capped encode thins its
+                    // reference by its own index rule and keeps the timestamp path.
+                    pairDecodedFrames,
+                    pairDecodedFrames ? sourceDecodedFrames : null);
+                // A preview's cheap stream-copy clip is suitable for duration/stream checks,
+                // but can retain keyframe pre-roll. VMAF decodes the full original from the
+                // exact preview start instead, keeping its frames aligned with the encode.
+                var qualityReferencePath = clip is null ? reference.Path : original.Path;
+                var contexts = windows.Select(Context).OfType<QualityMeasurementContext>().ToList();
+                async Task<QualityResult> MeasureAsync(IReadOnlyList<QualityMeasurementContext> planned)
                 {
-                    var window = windows[index];
-                    var progress = qualityProgress is null
-                        ? null
-                        : new WindowProgress(qualityProgress, index, windows.Count);
-                    measurements.Add(await MeasureQualityAsync(
-                        reference,
-                        outputPath,
-                        originalProbe,
-                        outputProbe,
-                        // A preview's stream-copied clip is not the file VMAF reads, so its
-                        // container lead says nothing about the reference actually decoded.
-                        clip is null ? QueueDispatcher.ContainerLeadSeconds(originalProbe) : null,
-                        clip is null ? QueueDispatcher.ContainerLeadSeconds(outputProbe) : null,
-                        quality,
-                        // A preview's cheap stream-copy clip is suitable for duration/stream checks,
-                        // but can retain keyframe pre-roll. VMAF decodes the full original from the
-                        // exact preview start instead, keeping its frames aligned with the encode.
-                        clip is null ? reference.Path : original.Path,
-                        clip?.StartSeconds,
-                        window.StartSeconds,
-                        window.DurationSeconds,
-                        referenceVideoDuration,
-                        policy.VmafFrameSubsample,
-                        vmafAcceleration,
-                        policy,
-                        // Equal frame counts mean frame k of the candidate is frame k of the
-                        // source, whatever its timestamps say. A capped encode thins its
-                        // reference by its own index rule and keeps the timestamp path.
-                        pairDecodedFrames,
-                        pairDecodedFrames ? sourceDecodedFrames : null,
-                        progress,
-                        cancellationToken));
+                    var measurements = new List<QualityResult>(planned.Count);
+                    foreach (var context in planned)
+                    {
+                        var progress = qualityProgress is null ? null : new WindowProgress(qualityProgress, measurements.Count, planned.Count);
+                        measurements.Add(await VmafSoftwareConfirmation.ConfirmAsync(
+                            await quality.MeasureAsync(qualityReferencePath, outputPath, context, cancellationToken, progress),
+                            policy,
+                            () => quality.MeasureAsync(
+                                qualityReferencePath,
+                                outputPath,
+                                context with { Acceleration = VmafAcceleration.None },
+                                cancellationToken)));
+                    }
+                    return QualityScoreAggregator.Combine(measurements, vmafSampling);
                 }
 
-                qualityResult = QualityScoreAggregator.Combine(measurements, vmafSampling);
+                if (contexts.Count != windows.Count)
+                {
+                    qualityResult = QualityResult.Failed("Could not determine the original video dimensions required for VMAF.");
+                }
+                else
+                {
+                    // Every packet is one decoded picture, so a picture's number is also its place in the
+                    // packet scan and each window can be reached by a seek. A wrong seek pairs different
+                    // pictures and can only lower the score, so a pass stands and anything else is
+                    // measured again by decoding from the start.
+                    if (pairDecodedFrames && windows[0] != VmafWindow.Full
+                        && originalTimestampResult.PresentationTimes is { } sourceTimes && sourceTimes.Count == sourceDecodedFrames
+                        && timestampResult.PresentationTimes is { } outputTimes && outputTimes.Count == candidateDecodedFrames)
+                    {
+                        var sought = await MeasureAsync(contexts.Select(context => context with
+                        {
+                            Acceleration = VmafAcceleration.None,
+                            ReferenceFrameTimes = sourceTimes,
+                            DistortedFrameTimes = outputTimes
+                        }).ToList());
+                        if (sought.Scores is { } scores && VmafSoftwareConfirmation.MeetsGate(scores, policy)) qualityResult = sought;
+                    }
+                    qualityResult ??= await MeasureAsync(contexts);
+                }
             }
 
             // The image SSIM gate is the still-image counterpart of VMAF: measure it only for an
@@ -604,6 +641,12 @@ public sealed class VerificationService(
         }
         finally
         {
+            if (sourceCount is not null)
+            {
+                await countStop.CancelAsync();
+                await sourceCount.ContinueWith(static _ => { }, CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
             if (clip is not null && VerificationClipLifecycle.DeleteReferenceAfterVerification(clip) && scratch is not null)
             {
                 await scratch.DeleteAsync(reference.Path);
@@ -678,34 +721,27 @@ public sealed class VerificationService(
                 ? originalProbe.VideoDurationSeconds
                 : fallbackDurationSeconds;
 
-    private static async Task<QualityResult> MeasureQualityAsync(
+    private static QualityMeasurementContext? QualityContext(
         OriginalSnapshot reference,
-        string outputPath,
         MediaProbeResult originalProbe,
         MediaProbeResult outputProbe,
         double? referenceContainerLeadSeconds,
         double? distortedContainerLeadSeconds,
-        QualityScoreService quality,
-        string qualityReferencePath,
         int? referenceStartSeconds,
         int? clipStartSeconds,
         int? clipDurationSeconds,
         double? referenceVideoDurationSeconds,
         int frameSubsample,
         VmafAcceleration acceleration,
-        VerificationPolicy policy,
         bool pairFramesByNumber,
-        int? referenceFrameCount,
-        IProgress<double>? qualityProgress,
-        CancellationToken cancellationToken)
+        int? referenceFrameCount)
     {
         if (originalProbe.Width is not > 0 || originalProbe.Height is not > 0)
         {
-            return QualityResult.Failed(
-                "Could not determine the original video dimensions required for VMAF.");
+            return null;
         }
 
-        var context = new QualityMeasurementContext(
+        return new QualityMeasurementContext(
             originalProbe.Width.Value,
             originalProbe.Height.Value,
             reference.IsHdr,
@@ -732,20 +768,6 @@ public sealed class VerificationService(
                 reference.Crop?.Width ?? originalProbe.Width.Value, reference.Crop?.Height ?? originalProbe.Height.Value),
             EncodedVideo: PixelFormatInfo.Parse(outputProbe.PixelFormat, outputProbe.BitsPerRawSample)?.BitDepth is { } depth
                 && outputProbe.Width is { } width && outputProbe.Height is { } height ? new(width, height, depth) : null);
-        var result = await quality.MeasureAsync(
-            qualityReferencePath,
-            outputPath,
-            context,
-            cancellationToken,
-            qualityProgress);
-        return await VmafSoftwareConfirmation.ConfirmAsync(
-            result,
-            policy,
-            () => quality.MeasureAsync(
-                qualityReferencePath,
-                outputPath,
-                context with { Acceleration = VmafAcceleration.None },
-                cancellationToken));
     }
 
     private sealed class WindowProgress(IProgress<double> target, int index, int count) : IProgress<double>

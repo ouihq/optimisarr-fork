@@ -23,6 +23,7 @@
         default: return t(i18n.m.queue.remote_claimed, { worker })
       }
     }
+    if (job.waitingForCheck) return i18n.m.app.lead_waiting
     if (phase === 'waiting') return job.sidecarVerification
       ? t(i18n.m.queue.evidence_waiting_detail, { worker: job.workerName ?? '?' })
       : i18n.m.queue.returned_waiting

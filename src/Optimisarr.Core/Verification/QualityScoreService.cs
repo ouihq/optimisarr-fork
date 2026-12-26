@@ -37,6 +37,12 @@ public sealed class QualityScoreService(
         _measurementProgressTimeout = progressTimeout;
     }
 
+    private const string KilledMessage =
+        "ffmpeg was killed (exit 137) while measuring VMAF, most likely by the container or host memory limit. "
+        + "Raise the memory limit; 4K VMAF alone needs about 2 GB, so allow at least 4 GB.";
+
+    public static bool WasKilled(string? error) => error == KilledMessage;
+
     private static readonly TimeSpan AlignmentProbeTimeout = TimeSpan.FromMinutes(2);
     // VMAF needs an ffmpeg built with libvmaf, which may differ from the transcoding
     // binary; the composition layer can point this at one (e.g. jellyfin-ffmpeg).
@@ -180,6 +186,17 @@ public sealed class QualityScoreService(
         string logPath,
         QualityMeasurementContext context,
         CancellationToken cancellationToken,
+        IProgress<double>? progress) =>
+        await RunFfmpegAsync(executable, command, context, cancellationToken, progress) is { } failure
+            ? QualityResult.Failed(failure)
+            : await ReadScoresAsync(logPath, command, context.Acceleration, cancellationToken);
+
+    /// <summary>Runs one measurement under the stall watchdog; returns why it failed, or null.</summary>
+    private async Task<string?> RunFfmpegAsync(
+        string executable,
+        QualityScoreCommand command,
+        QualityMeasurementContext context,
+        CancellationToken cancellationToken,
         IProgress<double>? progress)
     {
         string stderr;
@@ -233,9 +250,9 @@ public sealed class QualityScoreService(
                 var window = FormattableString.Invariant($"window at {context.ReferenceStartSeconds ?? 0:0.###}s");
                 var position = FormattableString.Invariant(
                     $"decoded reference/candidate frames {referenceDecode.LastFrame}/{candidateDecode.LastFrame}, VMAF output {Interlocked.Read(ref outputMicroseconds) / 1_000_000.0:0.###}s");
-                return QualityResult.Failed(FormattableString.Invariant(
+                return FormattableString.Invariant(
                     $"FFmpeg made no decoding or VMAF progress for {_measurementProgressTimeout.TotalSeconds:0.###} seconds ({window}; {position}); measurement stopped to protect the host.")
-                    + (reaped ? "" : " Process cleanup could not be confirmed."));
+                    + (reaped ? "" : " Process cleanup could not be confirmed.");
             }
             catch
             {
@@ -248,15 +265,29 @@ public sealed class QualityScoreService(
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            return QualityResult.Failed($"Could not run ffmpeg libvmaf: {ex.Message}");
+            return $"Could not run ffmpeg libvmaf: {ex.Message}";
+        }
+
+        // 128 + SIGKILL: the kernel stopped it, which in a container means it ran out of memory.
+        if (exitCode == 137)
+        {
+            return KilledMessage;
         }
 
         if (exitCode != 0)
         {
-            var message = FirstLine(stderr) ?? $"ffmpeg libvmaf exited with code {exitCode}";
-            return QualityResult.Failed(message);
+            return FirstLine(stderr) ?? $"ffmpeg libvmaf exited with code {exitCode}";
         }
 
+        return null;
+    }
+
+    private static async Task<QualityResult> ReadScoresAsync(
+        string logPath,
+        QualityScoreCommand command,
+        VmafAcceleration acceleration,
+        CancellationToken cancellationToken)
+    {
         if (!File.Exists(logPath))
         {
             return QualityResult.Failed(
@@ -276,7 +307,7 @@ public sealed class QualityScoreService(
 
         return scores is null
             ? QualityResult.Failed("libvmaf log contained no comparable video frames or usable VMAF score.")
-            : QualityResult.Ok(scores) with { Acceleration = context.Acceleration };
+            : QualityResult.Ok(scores) with { Acceleration = acceleration };
     }
 
     /// <summary>

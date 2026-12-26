@@ -1,6 +1,7 @@
 using Optimisarr.Core.Library;
 using Optimisarr.Core.Tools;
 using System.Diagnostics;
+using System.Text.Json.Serialization;
 
 namespace Optimisarr.Core.Verification;
 
@@ -21,6 +22,10 @@ public sealed record TimestampCheckResult(
     // reports start_time = 0 even when leading padding delays the first real video packet.
     double? FirstPresentationSeconds = null)
 {
+    /// <summary>When each picture is shown, in order. Local only: never part of a worker's evidence.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<double>? PresentationTimes { get; init; }
+
     public static TimestampCheckResult NotMeasured { get; } = new(false, 0, null, null);
 }
 /// <summary>
@@ -78,36 +83,6 @@ public sealed class TimestampIntegrityCheck
         CancellationToken cancellationToken)
         => await CheckAsync(path, "a:0", false, cancellationToken);
 
-    /// <summary>
-    /// Counts the source's and the candidate's decoded pictures. The source is always counted on the
-    /// CPU: it is the independent reference for picture retention, and a GPU decoder that dropped
-    /// pictures during the encode could drop the same ones while counting, so equal counts would
-    /// hide the loss. Only the candidate uses the job's GPU, where a short count fails the gate.
-    /// Runs both counts concurrently only when a hardware count path is active; CPU-only runs stay
-    /// sequential so thread usage does not double.
-    /// </summary>
-    public async Task<(int? Source, int? Candidate)> CountSourceAndCandidateAsync(
-        string source, string candidate, VmafAcceleration acceleration, CancellationToken cancellationToken)
-    {
-        if (_ffmpeg is not null && FramePairing.HardwareCountArguments(candidate, acceleration) is { } hardware)
-        {
-            var sourceCount = CountDecodedFramesAsync(source, cancellationToken);
-            var candidateCount = RunHardwareCountAsync(_ffmpeg, hardware, cancellationToken);
-            await Task.WhenAll(sourceCount, candidateCount);
-            var sourceFrames = await sourceCount;
-            // If the GPU count failed early, run the CPU fallback only after the source count
-            // finishes so two 4-thread ffprobe decodes never overlap.
-            var candidateFrames = await candidateCount is > 0 and var counted
-                ? counted
-                : await RunCpuCountAsync(candidate, cancellationToken);
-            return (sourceFrames, candidateFrames);
-        }
-
-        var sequentialSource = await CountDecodedFramesAsync(source, cancellationToken);
-        var sequentialCandidate = await CountDecodedFramesAsync(candidate, cancellationToken);
-        return (sequentialSource, sequentialCandidate);
-    }
-
     /// <summary>Counts decoded pictures on the CPU with ffprobe.</summary>
     public Task<int?> CountDecodedFramesAsync(string path, CancellationToken cancellationToken) =>
         RunCpuCountAsync(path, cancellationToken);
@@ -117,7 +92,7 @@ public sealed class TimestampIntegrityCheck
     /// ffmpeg to use it, and falls back to the CPU count with ffprobe otherwise or when the GPU
     /// count fails, emits stderr errors, stalls, or reports no positive frame total.
     /// </summary>
-    internal async Task<int?> CountCandidateDecodedFramesAsync(
+    public async Task<int?> CountCandidateDecodedFramesAsync(
         string path, VmafAcceleration acceleration, CancellationToken cancellationToken)
     {
         if (_ffmpeg is not null && FramePairing.HardwareCountArguments(path, acceleration) is { } hardware
@@ -270,7 +245,7 @@ public sealed class TimestampIntegrityCheck
         Action onProgress,
         CancellationToken cancellationToken)
     {
-        var tracker = new HardwareCountProgressTracker();
+        var tracker = new FrameCountProgressTracker();
         string? line;
         while ((line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false)) is not null)
         {
@@ -400,7 +375,7 @@ public sealed class TimestampIntegrityCheck
             integrity.FirstRegressionDetail,
             integrity.LastPresentationSeconds,
             integrity.TimestampCount,
-            integrity.FirstPresentationSeconds);
+            integrity.FirstPresentationSeconds) { PresentationTimes = integrity.PresentationTimes };
     }
 
     private static void KillQuietly(Process process)

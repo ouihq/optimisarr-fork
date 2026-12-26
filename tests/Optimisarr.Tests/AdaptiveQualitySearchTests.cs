@@ -81,4 +81,22 @@ public sealed class AdaptiveQualitySearchTests
         Assert.Equal(24, decision.SelectedQuality);
         Assert.False(decision.FellBack);
     }
+
+    [Fact]
+    public void A_target_missed_at_the_highest_quality_the_search_allows_is_unreachable()
+    {
+        var decision = AdaptiveQualitySearch.Decide(24, [new(24, false, 1_000), new(18, false, 1_500)]);
+
+        Assert.True(decision.Complete);
+        Assert.True(decision.Unreachable);
+        Assert.Equal(18, decision.SelectedQuality);
+    }
+
+    [Fact]
+    public void A_target_not_yet_tried_at_the_highest_quality_is_not_unreachable() =>
+        Assert.False(AdaptiveQualitySearch.Decide(24, [new(24, false, 1_000)]).Unreachable);
+
+    [Fact]
+    public void Contradictory_scores_do_not_prove_the_target_unreachable() =>
+        Assert.False(AdaptiveQualitySearch.Decide(24, [new(24, true, 1_000), new(18, false, 1_500)]).Unreachable);
 }

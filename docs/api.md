@@ -450,7 +450,8 @@ completed candidate from 350 through 900 bytes, inclusive. The minimum cannot ex
 null preserves the respective unbounded behavior. Compatibility jobs that disable size reduction
 ignore both. A candidate below the minimum fails. One that saves more than the maximum is verified in
 full and then waits as `ReadyToReplace` with `exceededSavingLimitPercent` set: automatic replacement and
-`POST /api/jobs/replace-ready` skip it, and only `POST /api/jobs/{id}/replace` approves it.
+`POST /api/jobs/replace-ready` skip it; `POST /api/jobs/{id}/replace` approves it, as does naming it in
+`POST /api/jobs/batch/replace`.
 
 Use `/api/library-options` for valid enum values. Unknown or invalid values are
 rejected. `encoderPreset` retains its historical API name but new clients should store a portable
@@ -581,6 +582,7 @@ otherwise timing can become a side channel. Submit exactly one `Indistinguishabl
 | `POST` | `/api/jobs/{id}/accept-below-target` | Manually accept and replace a failed video whose only failed gate is a measured VMAF score below target and above the catastrophic floor (`{ "executionAttempt": 1 }`). |
 | `POST` | `/api/jobs/batch/remove` | Remove several clearable jobs at once, reporting what happened to each one. |
 | `POST` | `/api/jobs/batch/retry` | Retry several failed or cancelled jobs at once, reporting what happened to each one. |
+| `POST` | `/api/jobs/batch/replace` | Replace the selected ready jobs, reporting each failure. |
 | `POST` | `/api/jobs/replace-ready` | Replace all currently verified, ready normal jobs through the rollback-safe quarantine path; report per-job failures without stopping later replacements. |
 | `POST` | `/api/jobs/clear?scope=errored` | Clear failed jobs. Scope can be `errored`, `finished`, or `all`. |
 | `POST` | `/api/jobs/clear-pending` | Clear queued and ready-to-replace jobs and stop running work. |
@@ -616,6 +618,11 @@ on the file's path and drops that file's failed and cancelled jobs.
 mistake is offered for optimisation again. It only forgets the decision: the original media file is
 left on disk, and the file's failure count is reset so the scanner treats it as a fresh start. An id
 that names no exclusion is reported as a failure with the code `exclusion.notFound`.
+
+`/api/jobs/batch/replace` takes `ids` and replaces those of them that are verified and
+`ReadyToReplace`, skipping the rest, including one held for saving more than the library's maximum
+(picking it approves it). A missing or empty list is refused (`400`), never read as "all". It answers
+like `/api/jobs/replace-ready`: `attempted`, `replaced` and `failures`.
 
 ### Re-probing several files
 

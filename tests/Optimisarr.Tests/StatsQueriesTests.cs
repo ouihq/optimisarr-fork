@@ -56,6 +56,31 @@ public sealed class StatsQueriesTests : IDisposable
         // One Replaced entry is still in quarantine; its 1000 bytes are reclaimable on approve.
         Assert.Equal(1, stats.InQuarantine);
         Assert.Equal(1000, stats.QuarantineReclaimableBytes);
+        // No retention window: only approval ever frees the original, so it does wait on someone.
+        Assert.Equal(1, stats.QuarantineAwaitingApproval);
+    }
+
+    [Fact]
+    public async Task A_replaced_original_that_retention_will_delete_waits_on_nobody()
+    {
+        await using var db = CreateDb();
+        var library = new Library { Name = "Films", Path = "/data/film", MediaType = MediaType.Film };
+        db.Libraries.Add(library);
+        await db.SaveChangesAsync();
+        var fileId = await AddFileAsync(db, library.Id);
+        db.Replacements.Add(await ReplacementAsync(db, fileId, 1000, 400, ReplacementStatus.Replaced));
+        db.AppSettings.Add(new AppSetting { Key = SettingKeys.ReplacementQuarantineRetentionDays, Value = "7" });
+        await db.SaveChangesAsync();
+
+        var stats = await StatsQueries.GetAsync(db, LifetimeStats.Empty, CancellationToken.None);
+
+        Assert.Equal(1, stats.InQuarantine);
+        Assert.Equal(0, stats.QuarantineAwaitingApproval);
+
+        // Dry-run stops cleanup from deleting them, so approval is the only way out again.
+        db.AppSettings.Add(new AppSetting { Key = SettingKeys.DryRunMode, Value = "true" });
+        await db.SaveChangesAsync();
+        Assert.Equal(1, (await StatsQueries.GetAsync(db, LifetimeStats.Empty, CancellationToken.None)).QuarantineAwaitingApproval);
     }
 
     [Fact]

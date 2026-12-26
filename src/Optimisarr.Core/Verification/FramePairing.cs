@@ -34,7 +34,8 @@ public static class FramePairing
 
     /// <summary>
     /// What to ask ffmpeg for, to count an output's pictures on the GPU the encode already used; never a
-    /// source's (see <see cref="TimestampIntegrityCheck.CountSourceAndCandidateAsync"/>). A 30-minute 1080p
+    /// source's, which is the independent CPU reference: a GPU decoder that dropped pictures during the
+    /// encode could drop the same ones while counting. A 30-minute 1080p
     /// file took 57 seconds on the GPU, where four CPU threads took 2 minutes 50.
     /// Passthrough timing with demux timebase keeps ffmpeg from duplicating or dropping frames to fit a
     /// rate, so every decoded picture is counted once, as ffprobe counts them. <c>-xerror</c> aborts
@@ -81,7 +82,7 @@ public static class FramePairing
     /// </summary>
     public static int? ParseProgressCount(string output)
     {
-        var tracker = new HardwareCountProgressTracker();
+        var tracker = new FrameCountProgressTracker();
         using var reader = new StringReader(output);
         string? line;
         while ((line = reader.ReadLine()) is not null)
@@ -116,12 +117,12 @@ public static class FramePairing
 }
 
 /// <summary>
-/// Streams FFmpeg <c>-progress pipe:1</c> lines for hardware frame counting without retaining the
+/// Streams FFmpeg <c>-progress pipe:1</c> lines to count decoded frames without retaining the
 /// full report in memory. Reports whether each line advanced decode progress (to feed a stall
 /// watchdog) and exposes the final frame total only when the stream reached <c>progress=end</c>
 /// cleanly with a positive frame count and no dropped or duplicated frames.
 /// </summary>
-internal sealed class HardwareCountProgressTracker
+internal sealed class FrameCountProgressTracker
 {
     private bool _ended;
     private bool _hasDroppedOrDuplicatedFrames;

@@ -29,7 +29,8 @@ public sealed record StatsDto(
     int Libraries,
     int EnabledLibraries,
     long DiscoveredFiles,
-    IReadOnlyList<LibrarySavingDto>? ByLibrary = null);
+    IReadOnlyList<LibrarySavingDto>? ByLibrary = null,
+    int QuarantineAwaitingApproval = 0);
 
 public static class StatsQueries
 {
@@ -43,6 +44,17 @@ public static class StatsQueries
         var quarantined = db.Replacements.AsNoTracking().Where(r => r.Status == ReplacementStatus.Replaced);
         var inQuarantine = await quarantined.CountAsync(cancellationToken);
         var quarantineReclaimableBytes = await quarantined.SumAsync(r => r.OriginalSizeBytes, cancellationToken);
+
+        // With a retention window, cleanup deletes replaced originals by itself. Without one, or
+        // while dry-run stops cleanup touching them, each entry is waiting on a person.
+        var cleanup = await db.AppSettings.AsNoTracking()
+            .Where(setting => setting.Key == SettingKeys.ReplacementQuarantineRetentionDays
+                || setting.Key == SettingKeys.DryRunMode)
+            .ToDictionaryAsync(setting => setting.Key, setting => setting.Value, cancellationToken);
+        var purgesItself = int.TryParse(cleanup.GetValueOrDefault(SettingKeys.ReplacementQuarantineRetentionDays), out var days)
+            && days > 0
+            && !(bool.TryParse(cleanup.GetValueOrDefault(SettingKeys.DryRunMode), out var dryRun) && dryRun);
+        var awaitingApproval = purgesItself ? 0 : inQuarantine;
 
         var normalJobs = db.Jobs.Where(job => job.Type == JobType.Normal);
         var queued = await normalJobs.CountAsync(j => j.Status == JobStatus.Queued, cancellationToken);
@@ -124,7 +136,8 @@ public static class StatsQueries
             Libraries: libraries,
             EnabledLibraries: enabledLibraries,
             DiscoveredFiles: discoveredFiles,
-            ByLibrary: byLibrary);
+            ByLibrary: byLibrary,
+            QuarantineAwaitingApproval: awaitingApproval);
     }
 
     /// <summary>Size-weighted saving across all optimised files, as a percentage. 0 when nothing is optimised.</summary>

@@ -21,7 +21,7 @@
   )
 
   let ready = $derived(stats?.readyToReplace ?? 0)
-  let quarantined = $derived(stats?.inQuarantine ?? 0)
+  let quarantined = $derived(stats?.quarantineAwaitingApproval ?? 0)
   let failed = $derived(stats?.failed ?? 0)
   let nothingWaiting = $derived(ready === 0 && quarantined === 0 && failed === 0)
 </script>
@@ -55,7 +55,7 @@
         {@render decision('text-ink', null, ready, i18n.m.dashboard.ready_to_replace, i18n.m.dashboard.ready_detail, i18n.m.dashboard.action_replace, '/queue', true)}
       {/if}
       {#if quarantined > 0}
-        {@render decision('text-warn', 'clock', quarantined, i18n.m.dashboard.awaiting_review,
+        {@render decision('text-warn', 'clock', quarantined, i18n.m.dashboard.originals_kept,
           t(i18n.m.dashboard.reclaim_on_approve, { size: formatSize(stats?.quarantineReclaimableBytes ?? 0) }), i18n.m.dashboard.action_review, '/quarantine')}
       {/if}
       {#if failed > 0}

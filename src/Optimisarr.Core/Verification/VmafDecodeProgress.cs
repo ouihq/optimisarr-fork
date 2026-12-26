@@ -13,7 +13,9 @@ internal static class VmafDecodeProgress
 
     internal static VmafDecodeProgressPlan Prepare(QualityScoreCommand command, QualityMeasurementContext context)
     {
-        if (!QualityScoreCommandBuilder.UsesAbsoluteFramePairing(context) || context.MeasureDurationSeconds is not > 0)
+        // A seek leaves only a short run-up, so scoring progress alone feeds the watchdog.
+        if (!QualityScoreCommandBuilder.UsesAbsoluteFramePairing(context) || context.MeasureDurationSeconds is not > 0
+            || context.ReferenceFrameTimes is not null && context.DistortedFrameTimes is not null)
             return new(command, 0, 0);
 
         var referenceEnd = Math.Max(0, (long)Math.Round(context.ReferenceStartSeconds!.Value * context.ReferenceFrameRate!.Value));

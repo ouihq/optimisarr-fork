@@ -1,11 +1,20 @@
 using Optimisarr.Core.Library;
 using Optimisarr.Core.Tools;
 using System.Diagnostics;
+using System.Text.Json.Serialization;
 
 namespace Optimisarr.Core.Verification;
 
 public sealed record DecodeHealthResult(bool Healthy, string? Error, int ErrorCount = 0)
 {
+    /// <summary>
+    /// How many pictures this full decode produced, so the output need not be decoded a second time to
+    /// count them. Null unless FFmpeg finished without dropping or duplicating a frame. Local only: a
+    /// worker sends its count as separate evidence.
+    /// </summary>
+    [JsonIgnore]
+    public int? DecodedFrames { get; init; }
+
     public static DecodeHealthResult Ok { get; } = new(true, null, 0);
 
     public static DecodeHealthResult Unhealthy(string error, int errorCount = 1) => new(false, error, errorCount);
@@ -39,6 +48,7 @@ public sealed class DecodeHealthCheck
 
         DecodeIntegrity integrity;
         int exitCode;
+        var frames = new FrameCountProgressTracker();
 
         try
         {
@@ -57,7 +67,7 @@ public sealed class DecodeHealthCheck
             process.Start();
             using var stalled = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             stalled.CancelAfter(DecodeProgressTimeout);
-            var stdoutTask = ReadProgressAsync(process.StandardOutput, stalled, stalled.Token);
+            var stdoutTask = ReadProgressAsync(process.StandardOutput, frames, stalled, stalled.Token);
             var stderrTask = ReadDecodeErrorsAsync(process.StandardError, process, stalled.Token);
 
             try
@@ -92,7 +102,7 @@ public sealed class DecodeHealthCheck
         }
 
         return integrity.ErrorCount == 0
-            ? DecodeHealthResult.Ok
+            ? DecodeHealthResult.Ok with { DecodedFrames = frames.FinalCount }
             : DecodeHealthResult.Unhealthy(
                 integrity.ErrorCount >= MaximumUsefulDecodeErrors
                     ? $"At least {integrity.ErrorCount} decode errors; stopped checking this corrupt candidate. First: {integrity.FirstError}"
@@ -119,6 +129,7 @@ public sealed class DecodeHealthCheck
 
     private static async Task ReadProgressAsync(
         StreamReader reader,
+        FrameCountProgressTracker frames,
         CancellationTokenSource stalled,
         CancellationToken cancellationToken)
     {
@@ -126,6 +137,7 @@ public sealed class DecodeHealthCheck
         string? line;
         while ((line = await reader.ReadLineAsync(cancellationToken)) is not null)
         {
+            frames.Observe(line);
             if (tracker.Observe(line))
             {
                 stalled.CancelAfter(DecodeProgressTimeout);

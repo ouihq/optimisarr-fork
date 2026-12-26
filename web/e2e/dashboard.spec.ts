@@ -13,6 +13,7 @@ const STATS = {
   filesOptimised: 1_885,
   averageSavingPercent: 72.44,
   inQuarantine: 64,
+  quarantineAwaitingApproval: 64,
   quarantineReclaimableBytes: 71_454_607_697,
   queued: 14,
   running: 24,
@@ -306,7 +307,7 @@ test('a worker encoding while this server is held reads as work on workers, not 
 
 test('an empty queue reads as idle, not as a problem', async ({ page }) => {
   await mockDashboard(page, {
-    stats: { queued: 0, running: 0, readyToReplace: 0, inQuarantine: 0, failed: 0 },
+    stats: { queued: 0, running: 0, readyToReplace: 0, inQuarantine: 0, quarantineAwaitingApproval: 0, failed: 0 },
   })
 
   await page.goto('/#/')
@@ -429,7 +430,7 @@ test('only the entries that need a decision carry a figure', async ({ page }) =>
 })
 
 test('a figure that is zero is absent rather than shown as nothing to do', async ({ page }) => {
-  await mockDashboard(page, { stats: { queued: 0, inQuarantine: 0 } })
+  await mockDashboard(page, { stats: { queued: 0, inQuarantine: 0, quarantineAwaitingApproval: 0 } })
 
   await page.goto('/#/')
 
@@ -883,7 +884,7 @@ test('the idle in-flight panel reads a grown file the same way the results table
 })
 
 test('an idle in-flight panel with no history says so and nothing more', async ({ page }) => {
-  await mockDashboard(page, { stats: { queued: 0, running: 0, readyToReplace: 0, inQuarantine: 0, failed: 0 } })
+  await mockDashboard(page, { stats: { queued: 0, running: 0, readyToReplace: 0, inQuarantine: 0, quarantineAwaitingApproval: 0, failed: 0 } })
   await page.goto('/#/')
   await expect(page.getByText('Nothing queued and nothing running. Everything eligible is done.')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Last finished' })).toHaveCount(0)
@@ -1084,7 +1085,7 @@ test('a wrapped playback link keeps its lines together on a touch screen', async
   expect(metrics.lineHeight).toBeLessThan(metrics.fontSize * 2)
 })
 
-const NOTHING_WAITING = { readyToReplace: 0, inQuarantine: 0, failed: 0 }
+const NOTHING_WAITING = { readyToReplace: 0, inQuarantine: 0, quarantineAwaitingApproval: 0, failed: 0 }
 
 async function panelHeadings(page: Page) {
   return page.locator('main').getByRole('heading', { level: 2 }).allTextContents()
@@ -1125,6 +1126,22 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   })
 }
 
+test('replaced originals that retention will delete are reclaimable, not waiting on anyone', async ({ page }) => {
+  await mockDashboard(page, { stats: { queued: 0, readyToReplace: 0, failed: 0, quarantineAwaitingApproval: 0 } })
+  await page.goto('/#/')
+  await expect(page.getByText('Nothing is waiting on a decision from you.')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Total space saved' })).toContainText('64 in quarantine')
+  await expect(page.locator('aside').getByRole('button', { name: 'Quarantine', exact: true })).toBeVisible()
+})
+
+test('with retention off, kept originals are named as replaced and still ask for approval', async ({ page }) => {
+  await mockDashboard(page, { stats: { queued: 0, readyToReplace: 0, failed: 0 } })
+  await page.goto('/#/')
+  const needs = page.getByRole('region', { name: 'Needs you' })
+  await expect(needs).toContainText('Replaced, originals kept')
+  await expect(needs).not.toContainText('Awaiting review')
+})
+
 test('waiting decisions sit side by side when the panel spans a wide screen, and stack on a phone', async ({ page }) => {
   await mockDashboard(page, { stats: { readyToReplace: 3 } })
   const items = page.getByRole('region', { name: 'Needs you' }).getByRole('listitem')
@@ -1143,7 +1160,7 @@ test('waiting decisions sit side by side when the panel spans a wide screen, and
 
 test('one or two waiting decisions fill the wide banner without leaving empty columns', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await mockDashboard(page, { stats: { readyToReplace: 2, inQuarantine: 0, failed: 0 } })
+  await mockDashboard(page, { stats: { readyToReplace: 2, inQuarantine: 0, quarantineAwaitingApproval: 0, failed: 0 } })
   await page.goto('/#/')
   const panel = page.getByRole('region', { name: 'Needs you' })
   const one = panel.getByRole('listitem')

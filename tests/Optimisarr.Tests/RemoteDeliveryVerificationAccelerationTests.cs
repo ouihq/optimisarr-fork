@@ -95,7 +95,8 @@ public sealed class RemoteDeliveryVerificationAccelerationTests(AdminTokenAuthEn
         await dispatcher.VerifyDeliveredAsync(jobId, attempt, CancellationToken.None);
 
         Assert.False(File.Exists(gpuMarker), "Server verification must not invoke ffmpeg with -hwaccel for a remote worker delivery.");
-        Assert.Equal([source, candidate], File.ReadAllLines(countLog));
+        // Only the source: the output's pictures are counted by its full decode.
+        Assert.Equal([source], File.ReadAllLines(countLog));
 
         using var scope = api.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<OptimisarrDbContext>();

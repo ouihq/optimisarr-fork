@@ -540,6 +540,8 @@ export type Stats = {
   filesOptimised: number
   averageSavingPercent: number
   inQuarantine: number
+  /** Those nothing will delete without approval; zero while a retention window is set. */
+  quarantineAwaitingApproval: number
   quarantineReclaimableBytes: number
   queued: number
   running: number
@@ -853,6 +855,8 @@ export type Job = {
   /** A queued job its library keeps off this server until a worker takes it. */
   waitingForWorker: boolean
   waitingForResources?: boolean
+  /** Encoded here and waiting for a free check slot. */
+  waitingForCheck?: boolean
   /** The current worker assignment completed the media checks; the container only validates evidence. */
   sidecarVerification?: boolean
   /** The verified output is currently being safely moved into place by the container. */
@@ -1822,6 +1826,8 @@ export const api = {
     request<EnqueueResult>(`/api/libraries/${id}/enqueue`, { method: 'POST' }),
   replaceReadyJobs: () =>
     request<BulkReplacementResult>('/api/jobs/replace-ready', { method: 'POST' }),
+  batchReplaceJobs: (ids: number[]) =>
+    request<BulkReplacementResult>('/api/jobs/batch/replace', { method: 'POST', body: JSON.stringify({ ids }) }),
   replaceFromJob: (id: number) =>
     request<Replacement>(`/api/jobs/${id}/replace`, { method: 'POST' }),
   acceptJobBelowTarget: (id: number, executionAttempt: number) =>

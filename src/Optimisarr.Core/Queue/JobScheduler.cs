@@ -20,7 +20,8 @@ public sealed record QueuedJob(
     MediaKind Kind = MediaKind.Unknown,
     bool WorkerRequired = false);
 
-public enum WorkloadLane { Video, NonVideo, Evidence, Checks }
+/// <summary><see cref="AwaitingCheck"/> is a finished encode that holds no slot.</summary>
+public enum WorkloadLane { Video, NonVideo, Evidence, Checks, AwaitingCheck }
 public sealed record ScheduledJob(int Id, WorkloadLane Lane);
 
 public sealed record WorkloadSlots(int Video, int NonVideo, int Evidence, int Checks = 0)

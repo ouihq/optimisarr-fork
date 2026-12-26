@@ -188,7 +188,29 @@ public sealed class ReplacementServiceTests : IDisposable
         Assert.Equal(0, (await service.ReplaceReadyAsync(default)).Replaced);
         Assert.Equal(1000, new FileInfo(original).Length);
 
-        Assert.Equal(ReplacementResultKind.Success, (await service.ReplaceAsync(id, default)).Kind);
+        Assert.Equal(0, (await service.ReplaceReadyAsync(default, [])).Attempted);
+        // Picking the held job in a selection is that person's approval.
+        Assert.Equal(1, (await service.ReplaceReadyAsync(default, [id])).Replaced);
+    }
+
+    [Fact]
+    public async Task Replace_ready_with_ids_touches_only_the_selected_ready_jobs()
+    {
+        var (first, firstOutput) = WriteFiles("One.avi", "One.mkv", "ONE", "ONE-NEW");
+        var (other, otherOutput) = WriteFiles("Two.avi", "Two.mkv", "TWO", "TWO-NEW");
+        var (unverified, unverifiedOutput) = WriteFiles("Three.avi", "Three.mkv", "THREE", "THREE-NEW");
+        var firstId = await SeedReadyJobAsync(first, firstOutput, verificationPassed: true);
+        await SeedReadyJobAsync(other, otherOutput, verificationPassed: true);
+        var unverifiedId = await SeedReadyJobAsync(unverified, unverifiedOutput, verificationPassed: false);
+
+        await using var db = new OptimisarrDbContext(_options);
+        var result = await NewService(db).ReplaceReadyAsync(default, [firstId, unverifiedId, 9999]);
+
+        Assert.Equal(1, result.Attempted);
+        Assert.Equal(1, result.Replaced);
+        Assert.Empty(result.Failures);
+        Assert.Equal("TWO", File.ReadAllText(other));
+        Assert.Equal("THREE", File.ReadAllText(unverified));
     }
 
     [Fact]

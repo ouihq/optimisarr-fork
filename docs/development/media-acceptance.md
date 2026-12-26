@@ -489,6 +489,8 @@ The shared production command now avoids input seeking for all complete, equal-f
 comparisons (#406), including H.264 and 50 fps sources. Sequential comparison costs more decoding
 time, especially for late windows; VMAF still assesses only the selected window, and no alignment
 probes are run for this deterministic path. Disposable cut clips retain their own policy.
+When the packet scan names every decoded picture of both files, the server first seeks each window by
+absolute frame number. A passing score stands; any other result is measured again sequentially.
 
 The local server's five-minute idle watchdog counts advancing decoded-frame counters while
 each input approaches a sequential sample. Counters stop at the sample boundary, where actual

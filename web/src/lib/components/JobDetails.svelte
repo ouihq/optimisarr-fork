@@ -121,7 +121,7 @@
   function detailPhase(job: Job): string | null {
     if (job.finalizing) return i18n.m.queue.finalizing_detail
     const phase = verificationPhase(job)
-    return phase === 'waiting' ? i18n.m.queue.status_awaitingverification
+    return job.waitingForCheck ? i18n.m.app.lead_waiting : phase === 'waiting' ? i18n.m.queue.status_awaitingverification
       : phase === 'evidence' ? i18n.m.queue.phase_evidence
       : phase === 'media' ? i18n.m.queue.phase_media : null
   }

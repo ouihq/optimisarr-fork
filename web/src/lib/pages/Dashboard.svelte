@@ -189,7 +189,7 @@
   // A decision waiting on a person outranks every figure on the page, so it leads when there is
   // one. When there is none, an empty "nothing is waiting" card is not the first thing to read.
   let needsAttention = $derived(
-    (stats?.readyToReplace ?? 0) > 0 || (stats?.inQuarantine ?? 0) > 0 || (stats?.failed ?? 0) > 0,
+    (stats?.readyToReplace ?? 0) > 0 || (stats?.quarantineAwaitingApproval ?? 0) > 0 || (stats?.failed ?? 0) > 0,
   )
 
   let queueState = $derived(

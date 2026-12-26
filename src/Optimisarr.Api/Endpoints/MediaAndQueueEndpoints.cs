@@ -438,6 +438,7 @@ internal static class MediaAndQueueEndpoints
             return Results.Ok(result.Items.Select(job => job with
             {
                 Finalizing = replacementCoordinator.IsActive(job.Id),
+                WaitingForCheck = dispatcher.IsWaitingForCheck(job.Id),
                 WaitingForResources = job.Status == nameof(JobStatus.Queued) && dispatcher.IsLocallyHeldForCapacity(job.Id, job.ExecutionAttempt)
             }));
         })
@@ -462,6 +463,7 @@ internal static class MediaAndQueueEndpoints
                 ? Results.Ok(job with
                 {
                     Finalizing = replacementCoordinator.IsActive(job.Id),
+                    WaitingForCheck = dispatcher.IsWaitingForCheck(job.Id),
                     WaitingForResources = job.Status == nameof(JobStatus.Queued) && dispatcher.IsLocallyHeldForCapacity(job.Id, job.ExecutionAttempt)
                 })
                 : ApiErrors.NotFound("job.notFound", $"No job with id {id}.", new { id });

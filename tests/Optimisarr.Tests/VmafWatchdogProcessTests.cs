@@ -33,6 +33,8 @@ public sealed class VmafWatchdogProcessTests : IDisposable
             if mode=='fallback' and '-hwaccel' in sys.argv:
                 pathlib.Path(log).write_text('{"pooled_metrics":{"vmaf":{"mean":100}}}')
                 sys.stderr.write('hardware unavailable\n'); sys.exit(1)
+            if mode=='oom':
+                sys.exit(137)
             if mode=='flood':
                 sys.stdout.write('discarded output'*100000+'\n'); sys.stdout.flush()
                 sys.stderr.write('decoder error: '+'x'*200000+'\n'); sys.stderr.flush(); sys.exit(1)
@@ -56,6 +58,16 @@ public sealed class VmafWatchdogProcessTests : IDisposable
             .Replace("__MODE__", JsonSerializer.Serialize(mode), StringComparison.Ordinal));
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return new QualityScoreService(tool, progressTimeout ?? TimeSpan.FromSeconds(2));
+    }
+
+    [PosixFact]
+    public async Task A_killed_measurement_names_the_memory_limit()
+    {
+        var result = await Service("oom").MeasureAsync(Source, Candidate, Context, CancellationToken.None);
+
+        Assert.False(result.Measured);
+        Assert.True(QualityScoreService.WasKilled(result.Error), result.Error);
+        Assert.Contains("memory limit", result.Error);
     }
 
     [PosixFact]

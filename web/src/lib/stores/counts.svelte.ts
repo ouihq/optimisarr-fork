@@ -1,7 +1,7 @@
 // The figures the navigation and the status strip carry.
 //
 // Only the entries that can ask something of you get a number — the queue while it has work,
-// quarantine while originals are waiting on a decision. A count on every row is seven figures
+// quarantine while originals are waiting on a decision (none while retention deletes them). A count on every row is seven figures
 // competing for attention and five that never change, which tells a reader nothing about which
 // one they were meant to look at.
 //
@@ -9,6 +9,7 @@
 // queue status, every fifteen seconds, rather than one poll per page.
 import { api, type QueueStatus, type Stats } from '../api'
 import { i18n } from '../i18n/i18n.svelte'
+import { activity } from './activity.svelte'
 
 const INTERVAL_MS = 15_000
 
@@ -24,6 +25,9 @@ function createCounts() {
   let appliedRefreshVersion = 0
   let started = false
   let timer: ReturnType<typeof setInterval> | null = null
+  let unsubscribe: (() => void) | null = null
+  let changeRefreshing = false
+  let changedAgain = false
 
   async function refresh() {
     const version = ++refreshVersion
@@ -45,17 +49,29 @@ function createCounts() {
     revision++
   }
 
+  // A replace or approval must not leave the old figures up until the next poll. A burst of
+  // changes folds into one trailing read.
+  async function onChanged() {
+    if (changeRefreshing) { changedAgain = true; return }
+    changeRefreshing = true
+    try {
+      do { changedAgain = false; await refresh() } while (changedAgain && started)
+    } finally { changeRefreshing = false }
+  }
+
   function start() {
     if (started) return
     started = true
     void refresh()
     timer = setInterval(() => void refresh(), INTERVAL_MS)
+    unsubscribe = activity.subscribe({ onChanged: () => void onChanged() })
   }
 
   /** Stops the poll. Every other timer in this app is cleaned up; this one can be too. */
   function stop() {
     if (timer !== null) clearInterval(timer)
     timer = null
+    unsubscribe?.()
     started = false
   }
 
@@ -86,7 +102,7 @@ function createCounts() {
     get pauseBusy() { return pauseBusy },
     get pauseError() { return pauseError },
     get queued() { return stats?.queued ?? null },
-    get quarantine() { return stats?.inQuarantine ?? null },
+    get quarantine() { return stats?.quarantineAwaitingApproval ?? null },
   }
 }
 

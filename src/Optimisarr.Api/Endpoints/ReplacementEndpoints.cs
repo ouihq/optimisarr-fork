@@ -104,9 +104,12 @@ internal static class ReplacementEndpoints
         app.MapPost("/api/replacements/{id:int}/approve", async (
             int id,
             TimedCleanupService purge,
+            IHubContext<JobsHub> hub,
             CancellationToken cancellationToken) =>
         {
             var result = await purge.PurgeOneAsync(id, cancellationToken);
+            // The navigation counts and the Dashboard read this entry too.
+            await hub.Clients.All.SendAsync("jobsChanged", CancellationToken.None);
             return ReplacementResults.ToHttp(result);
         })
         .WithName("ApproveReplacement");

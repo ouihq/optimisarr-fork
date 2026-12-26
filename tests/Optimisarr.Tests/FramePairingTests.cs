@@ -275,60 +275,6 @@ public class FramePairingTests
         finally { Directory.Delete(root, true); }
     }
 
-    [PosixFact]
-    public async Task The_source_is_counted_on_the_cpu_even_when_the_job_decodes_on_the_gpu()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "optimisarr-frame-count-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        try
-        {
-            // A GPU that lost a picture during the encode loses it again while counting; only the CPU sees it.
-            var ffmpeg = Tool(root, "ffmpeg",
-                "import sys\n" +
-                "assert '/work/a.mkv' in sys.argv and '/media/a.mkv' not in sys.argv, f'unexpected ffmpeg args: {sys.argv}'\n" +
-                "print('frame=42964\\nprogress=end')\n");
-            var ffprobe = Tool(root, "ffprobe",
-                "import sys\n" +
-                "assert '/media/a.mkv' in sys.argv and '/work/a.mkv' not in sys.argv, f'unexpected ffprobe args: {sys.argv}'\n" +
-                "print('42965')\n");
-            var (source, candidate) = await new TimestampIntegrityCheck(ffprobe, ffmpeg)
-                .CountSourceAndCandidateAsync("/media/a.mkv", "/work/a.mkv", VmafAcceleration.Qsv, CancellationToken.None);
-            Assert.Equal(42965, source);
-            Assert.Equal(42964, candidate);
-        }
-        finally { Directory.Delete(root, true); }
-    }
-
-    [PosixFact]
-    public async Task CountSourceAndCandidateAsync_with_no_acceleration_runs_sequentially()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "optimisarr-frame-count-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        try
-        {
-            var eventsLog = Path.Combine(root, "events.log");
-            var ffmpeg = Tool(root, "ffmpeg", "import sys; sys.exit(99)");
-            var ffprobe = Tool(root, "ffprobe",
-                "import sys, time\n" +
-                "target = sys.argv[-1]\n" +
-                $"with open({PyStr(eventsLog)}, 'a') as f: f.write(f'start:{{target}}\\n')\n" +
-                "if target == '/media/a.mkv':\n" +
-                "    time.sleep(0.15)\n" +
-                $"with open({PyStr(eventsLog)}, 'a') as f: f.write(f'end:{{target}}\\n')\n" +
-                "print('1000' if target == '/media/a.mkv' else '1000')\n");
-
-            var (source, candidate) = await new TimestampIntegrityCheck(ffprobe, ffmpeg)
-                .CountSourceAndCandidateAsync("/media/a.mkv", "/work/a.mkv", VmafAcceleration.None, CancellationToken.None);
-
-            Assert.Equal(1000, source);
-            Assert.Equal(1000, candidate);
-            Assert.Equal(
-                ["start:/media/a.mkv", "end:/media/a.mkv", "start:/work/a.mkv", "end:/work/a.mkv"],
-                File.ReadAllLines(eventsLog));
-        }
-        finally { Directory.Delete(root, true); }
-    }
-
     private static string PyStr(string value) =>
         "'" + value.Replace("\\", "\\\\").Replace("'", "\\'") + "'";
 

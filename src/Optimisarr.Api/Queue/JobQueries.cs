@@ -72,7 +72,9 @@ public sealed record JobDto(
     /// <summary>True on single-job detail when a completed save-elsewhere output still exists in its target folder and can be compared against the original.</summary>
     bool SavedElsewhereOutput = false,
     /// <summary>The library's maximum saving when a ready output exceeds it, so only a person can approve it.</summary>
-    double? ExceededSavingLimitPercent = null);
+    double? ExceededSavingLimitPercent = null,
+    /// <summary>Encoded on this server and waiting for a free check slot; the status is already Verifying.</summary>
+    bool WaitingForCheck = false);
 
 /// <summary>
 /// Whether a failed job's output may be accepted below its picture-quality target. Dry-run is not

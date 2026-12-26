@@ -1,4 +1,4 @@
-type JobState = { status: string; remoteStage?: string | null; progress?: number; sidecarVerification?: boolean; finalizing?: boolean }
+type JobState = { status: string; remoteStage?: string | null; progress?: number; sidecarVerification?: boolean; finalizing?: boolean; waitingForCheck?: boolean }
 
 export function localWorkloadCapacity(queue: { maxConcurrentJobs: number; workloadLanes?: { lane: string; capacity: number }[] }): number {
   if (!queue.workloadLanes?.length) return queue.maxConcurrentJobs
@@ -13,7 +13,7 @@ export function jobLocation(job: JobState): 'container' | 'worker' | 'transfer' 
 }
 
 export function verificationPhase(job: JobState): 'waiting' | 'evidence' | 'media' | null {
-  if (job.status === 'AwaitingVerification') return 'waiting'
+  if (job.status === 'AwaitingVerification' || job.waitingForCheck) return 'waiting'
   if (job.status !== 'Verifying') return null
   return job.sidecarVerification ? 'evidence' : 'media'
 }
@@ -34,7 +34,7 @@ export function isJobSuspended(job: JobState, queue: { runningEncodesSuspended: 
 
 export function isJobStageActive(job: JobState, queue: { runningEncodesSuspended: boolean; manualPauseMode: string } | null): boolean {
   if (job.finalizing === true) return true
-  if (isJobSuspended(job, queue)) return false
+  if (isJobSuspended(job, queue) || job.waitingForCheck) return false
   return ['Probing', 'Transcoding', 'Verifying', 'Leased'].includes(job.status)
 }
 
@@ -88,6 +88,7 @@ export function jobStageTone(
 ): 'live' | 'paused' | 'failed' | 'waiting' {
   if (job.status === 'Failed') return 'failed'
   if (isJobSuspended(job, queue)) return 'paused'
+  if (job.waitingForCheck) return 'waiting'
   if (job.finalizing === true || ['Probing', 'Transcoding', 'Verifying', 'Leased'].includes(job.status)) return 'live'
   return 'waiting'
 }

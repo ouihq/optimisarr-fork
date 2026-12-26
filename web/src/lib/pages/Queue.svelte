@@ -48,13 +48,19 @@
   let removingId = $state<number | null>(null)
   let replacingId = $state<number | null>(null)
   let replacingAll = $state(false)
-  let replacementTarget = $state<Job | 'all' | null>(null)
+  let replacementTarget = $state<Job | 'all' | 'selected' | null>(null)
   let replacementError = $state<string | null>(null)
   let replacementFailures = $state<BulkReplacementResult['failures']>([])
   const replacementPending = $derived(replacingAll || replacingId !== null)
 
   function closeReplacement() {
     replacementTarget = null
+  }
+
+  function replaceSelected() {
+    replacementError = null
+    replacementFailures = []
+    replacementTarget = 'selected'
   }
 
   function replaceAll() {
@@ -84,7 +90,7 @@
     if (!replacementTarget || replacementPending) return
     replacementError = null
     replacementFailures = []
-    if (replacementTarget === 'all') await performReplaceAll()
+    if (typeof replacementTarget === 'string') await performReplaceMany(replacementTarget)
     else await performReplace(replacementTarget, acceptingBelowTarget)
   }
 
@@ -486,6 +492,13 @@
   let retryableJobIds = $derived(
     selectedJobs.filter((job) => job.status === 'Failed' || job.status === 'Cancelled').map((job) => job.id),
   )
+  // Selected rows that can be replaced now; the rest are skipped. The server checks again.
+  let selectedReady = $derived(
+    selectedJobs.filter((job) => job.status === 'ReadyToReplace' && job.verificationPassed === true && !job.finalizing),
+  )
+  let selectedReadyIds = $derived(selectedReady.map((job) => job.id))
+  let selectedOverLimit = $derived(selectedReady.filter((job) => job.exceededSavingLimitPercent != null).length)
+
   // A job the server still counts as active cannot be removed as it stands: the batch has to be
   // told to stop those first, and the operator is told how many rows that will be.
   let selectedActive = $derived(selectedJobs.filter((job) => isActive(job.status)).length)
@@ -637,21 +650,24 @@
   let queuedCount = $derived(jobs.filter(job => job.status === 'Queued').length)
   const LANE_LABELS = $derived({ Video: i18n.m.queue.lane_video, Checks: i18n.m.queue.lane_checks, NonVideo: i18n.m.queue.lane_nonvideo, Evidence: i18n.m.queue.lane_evidence, Finalization: i18n.m.queue.lane_finalization, Workers: i18n.m.queue.lane_workers })
   function laneLabel(lane: 'Video' | 'Checks' | 'NonVideo' | 'Evidence' | 'Finalization' | 'Workers'): string { return LANE_LABELS[lane] }
-  async function performReplaceAll() {
+  async function performReplaceMany(target: 'all' | 'selected') {
     replacingAll = true
     try {
-      const result = await api.replaceReadyJobs()
+      const ids = selectedReadyIds
+      const result = target === 'all' ? await api.replaceReadyJobs() : await api.batchReplaceJobs(ids)
+      // Replaced rows leave the selection; refused ones stay picked.
+      if (target === 'selected') selection.remove(ids.filter((id) => !result.failures.some((failure) => failure.jobId === id)))
       replacementFailures = result.failures
       await load()
       if (result.failures.length > 0) {
-        replacementTarget = 'all'
+        replacementTarget = target
         replacementError = t(i18n.m.queue.bulk_replace_failed, { count: result.failures.length.toLocaleString() })
       } else if (replacementTarget) {
         replacementTarget = null
         if (result.replaced > 0) router.go('/quarantine')
       }
     } catch (err) {
-      replacementTarget = 'all'
+      replacementTarget = target
       replacementError = err instanceof Error ? err.message : i18n.m.queue.error_replace_all
     } finally {
       replacingAll = false
@@ -851,16 +867,30 @@
               onclear={() => selection.clear()}
             >
               {#snippet actions()}
-                <button
-                  class="btn btn-ghost"
-                  onclick={() => askBatch('retry')}
-                  disabled={batchBusy || retryableJobIds.length === 0}
-                  aria-describedby={retryableJobIds.length === 0 ? 'batch-retry-unavailable' : undefined}
-                >
-                  <Icon name="retry" class="h-4 w-4" />
-                  {i18n.m.queue.batch_retry}
-                </button>
-                {#if retryableJobIds.length === 0}<span id="batch-retry-unavailable" class="text-xs text-ink-3" data-batch-retry-unavailable>{i18n.m.queue.batch_retry_unavailable}</span>{/if}
+                {#if selectedReadyIds.length > 0}
+                  {#if dryRun}<span id="batch-replace-locked" class="text-xs" data-batch-replace-locked>{i18n.m.jobResult.locked_reason}</span>{/if}
+                  <button
+                    class="btn btn-primary"
+                    onclick={replaceSelected}
+                    disabled={dryRun || batchBusy || replacementPending}
+                    aria-describedby={dryRun ? 'batch-replace-locked' : undefined}
+                  >
+                    <Icon name="replace" class="h-4 w-4" />
+                    {t(i18n.m.queue.batch_replace, { count: selectedReadyIds.length.toLocaleString() })}
+                  </button>
+                {/if}
+                {#if retryableJobIds.length > 0 || selectedReadyIds.length === 0}
+                  <button
+                    class="btn btn-ghost"
+                    onclick={() => askBatch('retry')}
+                    disabled={batchBusy || retryableJobIds.length === 0}
+                    aria-describedby={retryableJobIds.length === 0 ? 'batch-retry-unavailable' : undefined}
+                  >
+                    <Icon name="retry" class="h-4 w-4" />
+                    {i18n.m.queue.batch_retry}
+                  </button>
+                  {#if retryableJobIds.length === 0}<span id="batch-retry-unavailable" class="text-xs text-ink-3" data-batch-retry-unavailable>{i18n.m.queue.batch_retry_unavailable}</span>{/if}
+                {/if}
                 <button
                   class="btn btn-danger"
                   onclick={() => askBatch('remove')}
@@ -890,7 +920,7 @@
           <tr animate:flip={{ duration: motionMs('base') }}>
             <td class="selection-column"><SelectionCheckbox checked={selection.isSelected(job.id)} label={t(i18n.m.selection.select_row, { name: jobName(job) })} onchange={(extend) => toggleJobSelection(job.id, extend)} /></td>
             <td class="data-table-primary"><a id={`queue-job-${job.id}`} href={`#/queue/${job.id}`} data-row-primary class="group flex w-full min-w-0 items-center gap-2.5 rounded-md text-left focus-ring max-sm:min-h-(--control-lg) sm:gap-3.5" onclick={() => detailPage.remember(job.id)}><Thumbnail mediaFileId={job.mediaFileId} size="xs" /><span class="min-w-0"><strong class="block text-label font-medium text-ink group-hover:text-accent">{job.relativePath?.split(/[\\/]/).pop() ?? jobName(job)}</strong><small class="mt-1.5 block text-micro text-ink-3">{job.videoEncoder ?? job.enqueueReason ?? '—'}</small></span></a></td>
-            <td><span class="badge whitespace-normal {badgeClass(job.status)}">{statusLabel(job.status)}</span>{#if job.status === 'Queued' && job.waitingForResources}<small class="mt-1.5 block text-micro text-warn">{i18n.m.queue.waiting_resources_row}</small>{:else if job.status === 'Queued' && job.waitingForWorker}<small class="mt-1.5 block text-micro text-warn">{i18n.m.queue.waiting_for_worker}</small>{:else if job.status === 'Failed'}<small class="mt-1.5 block text-micro text-bad">{jobFailureStory(job.failureCategory, job.errorMessage, fullReport(job)?.checks, i18n.m).headline}</small>{:else if job.status === 'AwaitingSizeReview'}<small class="mt-1.5 block text-micro text-warn">{i18n.m.queue.size_review_title}</small>{/if}</td>
+            <td><span class="badge whitespace-normal {badgeClass(job.status)}">{statusLabel(job.status)}</span>{#if job.status === 'Queued' && job.waitingForResources}<small class="mt-1.5 block text-micro text-warn">{i18n.m.queue.waiting_resources_row}</small>{:else if job.status === 'Queued' && job.waitingForWorker}<small class="mt-1.5 block text-micro text-warn">{i18n.m.queue.waiting_for_worker}</small>{:else if job.status === 'Failed'}<small class="mt-1.5 block text-micro text-bad">{jobFailureStory(job.failureCategory, job.errorMessage, fullReport(job)?.checks, i18n.m).headline}</small>{:else if job.status === 'ReadyToReplace' && job.exceededSavingLimitPercent != null}<small class="mt-1.5 block text-micro text-warn" data-over-limit-row>{t(i18n.m.queue.over_limit_row, { limit: job.exceededSavingLimitPercent })}</small>{:else if job.status === 'AwaitingSizeReview'}<small class="mt-1.5 block text-micro text-warn">{i18n.m.queue.size_review_title}</small>{/if}</td>
             <td class="verification-column hidden sm:table-cell">{#if job.verificationPassed !== null}<a href={`#/queue/${job.id}`} class="group inline-flex rounded text-left cursor-pointer items-center gap-1 focus-ring" class:text-ink-2={job.verificationPassed} class:text-bad={!job.verificationPassed && !job.acceptedBelowTargetAt} class:text-warn={!!job.acceptedBelowTargetAt} onclick={() => detailPage.remember(job.id)}>{#if job.verificationPassed}<OkMark class="h-3 w-3" />{:else if !job.acceptedBelowTargetAt}<Icon name="x" class="h-3 w-3 flex-none" />{/if}<span class="underline decoration-ink-4/75 underline-offset-[3px] group-hover:decoration-current">{job.verificationPassed ? i18n.m.queue.verify_passed : job.acceptedBelowTargetAt ? i18n.m.quarantine.accepted_below_target : i18n.m.queue.verify_failed}</span></a>{#if job.outputSizeBytes != null && job.outputSizeBytes > 0}<small class="mt-1.5 block text-micro text-ink-3">{formatSize(job.outputSizeBytes)}</small>{/if}{:else}<span class="text-ink-4">—</span>{/if}</td>
             <td class="action-column hidden sm:table-cell"><div class="flex items-center justify-end gap-1">{#if job.status === 'ReadyToReplace' && job.verificationPassed && !job.finalizing && dryRun}<a class="btn btn-sm btn-ghost max-w-full whitespace-normal" href={`#/queue/${job.id}`} onclick={() => detailPage.remember(job.id)}>{i18n.m.queue.view_job}</a>{:else if job.status === 'ReadyToReplace' && job.verificationPassed && !job.finalizing}<button class="btn btn-sm btn-primary max-w-full whitespace-normal" onclick={() => replace(job)} disabled={replacingAll || replacingId !== null}>{replacingId === job.id ? i18n.m.queue.action_replacing : i18n.m.queue.action_replace}</button>{:else if job.status === 'Failed' || job.status === 'Cancelled'}<a class="btn btn-sm btn-ghost max-w-full whitespace-normal" href={`#/queue/${job.id}`} onclick={() => detailPage.remember(job.id)}>{i18n.m.queue.view_job}</a>{/if}<button class="btn btn-sm btn-ghost btn-icon flex-none" onclick={() => (logJobId = job.id)} aria-label={t(i18n.m.log.open_for, { name: jobName(job) })} title={i18n.m.log.open}><Icon name="log" class="h-4 w-4" /></button></div></td>
           </tr>
@@ -950,12 +980,15 @@
 
 {#if replacementTarget}
   <dialog id="queue-replacement-dialog" class="app-modal replacement-confirmation" use:modal={closeReplacement} aria-labelledby="replacement-title" aria-busy={replacementPending}>
-    <h2 id="replacement-title" class="mb-4 text-lg font-semibold">{replacementTarget !== 'all' && acceptingBelowTarget ? belowTargetHeading(replacementTarget) : i18n.m.queue.action_replace_original}</h2>
+    <h2 id="replacement-title" class="mb-4 text-lg font-semibold">{typeof replacementTarget !== 'string' && acceptingBelowTarget ? belowTargetHeading(replacementTarget) : i18n.m.queue.action_replace_original}</h2>
     <p class="mb-4 whitespace-pre-line">{replacementTarget === 'all'
       ? t(i18n.m.queue.confirm_replace_all, { count: readyToReplaceCount.toLocaleString() })
+      : replacementTarget === 'selected'
+      ? t(i18n.m.queue.confirm_replace_selected, { count: selectedReadyIds.length.toLocaleString() })
       : acceptingBelowTarget ? i18n.m.queue.accept_body : i18n.m.queue.confirm_replace}</p>
+    {#if replacementTarget === 'selected' && selectedOverLimit > 0}<p class="callout tone-warn mb-4" data-replace-over-limit>{t(i18n.m.queue.confirm_replace_over_limit, { count: selectedOverLimit.toLocaleString() })}</p>{/if}
     <p class="mb-4" data-replace-undo>{replaceUndo}</p>
-    {#if replacementTarget !== 'all'}
+    {#if typeof replacementTarget !== 'string'}
       {@const target = replacementTarget}
       <p class="mb-4 break-words">{jobName(target)}</p>
       <!-- What Replace would put in place, next to what it replaces, before anything moves. -->
@@ -983,7 +1016,7 @@
     {#if replacementPending}<p class="mb-4" role="status" data-replacing-note>{i18n.m.queue.replacing_note}</p>{/if}
     <div class="flex justify-end gap-3">
       <button class="btn btn-ghost" onclick={closeReplacement}>{replacementPending ? i18n.m.queue.replacing_close : i18n.m.common.cancel}</button>
-      <button class="btn btn-primary" onclick={confirmReplacement} disabled={replacementPending}>{acceptingBelowTarget && replacementTarget !== 'all'
+      <button class="btn btn-primary" onclick={confirmReplacement} disabled={replacementPending || (replacementTarget === 'selected' && selectedReadyIds.length === 0)}>{acceptingBelowTarget && typeof replacementTarget !== 'string'
         ? replacementPending ? i18n.m.queue.action_accepting : i18n.m.queue.action_accept_confirm
         : replacementPending ? i18n.m.queue.action_replacing_ellipsis : i18n.m.queue.action_replace}</button>
     </div>

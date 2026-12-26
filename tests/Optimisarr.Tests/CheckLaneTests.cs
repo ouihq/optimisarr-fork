@@ -9,7 +9,7 @@ using Optimisarr.Data;
 
 namespace Optimisarr.Tests;
 
-/// <summary>A local encode hands its video slot over only once a check slot is free.</summary>
+/// <summary>A finished local encode frees its video slot while it waits for a check, up to a bounded backlog.</summary>
 [Collection(TokenedApiCollection.Name)]
 public sealed class CheckLaneTests : IAsyncLifetime
 {
@@ -57,7 +57,7 @@ public sealed class CheckLaneTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_finished_encode_keeps_its_video_slot_until_a_check_slot_frees()
+    public async Task A_finished_encode_releases_its_video_slot_while_it_waits_for_a_check()
     {
         Start(1, WorkloadLane.Checks);
         Start(2, WorkloadLane.Video);
@@ -66,7 +66,8 @@ public sealed class CheckLaneTests : IAsyncLifetime
         await Task.Delay(200);
 
         Assert.False(waiting.IsCompleted);
-        Assert.Equal(new WorkloadSlots(1, 0, 0, 1), _dispatcher.RunningSlots());
+        Assert.True(_dispatcher.IsWaitingForCheck(2));
+        Assert.Equal(new WorkloadSlots(0, 0, 0, 1), _dispatcher.RunningSlots());
         var lanes = (await _dispatcher.GetDispatchStatusAsync(default)).WorkloadLanes!;
         Assert.Equal(new WorkloadLaneStatus("Checks", 1, 1, 1, "All check slots are busy."),
             lanes.Single(lane => lane.Lane == "Checks"));
@@ -75,6 +76,31 @@ public sealed class CheckLaneTests : IAsyncLifetime
         _dispatcher.Release(1);
         await waiting.WaitAsync(TimeSpan.FromSeconds(10));
 
+        Assert.False(_dispatcher.IsWaitingForCheck(2));
+        Assert.Equal(new WorkloadSlots(0, 0, 0, 1), _dispatcher.RunningSlots());
+    }
+
+    [Fact]
+    public async Task A_full_backlog_keeps_the_video_slot_and_checks_run_oldest_first()
+    {
+        Start(1, WorkloadLane.Checks);
+        var waiting = new List<Task>();
+        foreach (var id in new[] { 2, 3, 4 })
+        {
+            Start(id, WorkloadLane.Video);
+            waiting.Add(Enter(id));
+        }
+        await Task.Delay(200);
+
+        Assert.Equal(new WorkloadSlots(1, 0, 0, 1), _dispatcher.RunningSlots());
+
+        _dispatcher.Release(1);
+        await waiting[0].WaitAsync(TimeSpan.FromSeconds(10));
+        // The backlog has room again, so the job that was holding a video slot gives it up.
+        await Task.Delay(TimeSpan.FromSeconds(4));
+
+        Assert.False(waiting[1].IsCompleted);
+        Assert.False(waiting[2].IsCompleted);
         Assert.Equal(new WorkloadSlots(0, 0, 0, 1), _dispatcher.RunningSlots());
     }
 
@@ -108,7 +134,7 @@ public sealed class CheckLaneTests : IAsyncLifetime
         await Task.Delay(200);
 
         Assert.False(first.IsCompleted && second.IsCompleted);
-        Assert.Equal(new WorkloadSlots(1, 0, 0, 1), _dispatcher.RunningSlots());
+        Assert.Equal(new WorkloadSlots(0, 0, 0, 1), _dispatcher.RunningSlots());
     }
 
     [Fact]
@@ -121,7 +147,7 @@ public sealed class CheckLaneTests : IAsyncLifetime
         await _cancellation.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting.WaitAsync(TimeSpan.FromSeconds(10)));
-        Assert.Equal(new WorkloadSlots(1, 0, 0, 1), _dispatcher.RunningSlots());
+        Assert.Equal(new WorkloadSlots(0, 0, 0, 1), _dispatcher.RunningSlots());
     }
 
     [Theory]

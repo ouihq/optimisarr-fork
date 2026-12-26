@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.SignalR;
+using Optimisarr.Api.Replacement;
+using Optimisarr.Api.Realtime;
 using Microsoft.EntityFrameworkCore;
 using Optimisarr.Api.Library;
 using Optimisarr.Api.Queue;
@@ -15,6 +18,8 @@ public sealed record BatchFailure(int Id, string Code, string Message);
 public sealed record BatchResult(int Requested, int[] Succeeded, BatchFailure[] Failures);
 
 public sealed record BatchJobRequest(int[]? Ids, bool CancelActive = false);
+
+public sealed record BatchReplaceRequest(int[]? Ids);
 
 public sealed record BatchRetryRequest(int[]? Ids, bool HigherQuality = false);
 
@@ -81,6 +86,25 @@ internal static class BatchEndpoints
             return Results.Ok(result);
         })
         .WithName("BatchRetryJobs");
+
+        // Replace the selected ready jobs. Kept apart from /api/jobs/replace-ready so that a missing
+        // or unreadable selection can only be refused, never read as "all".
+        app.MapPost("/api/jobs/batch/replace", async (
+            BatchReplaceRequest request,
+            ReplacementService replacement,
+            IHubContext<JobsHub> hub,
+            IHostApplicationLifetime lifetime) =>
+        {
+            var ids = Normalise(request.Ids);
+            if (ids.Length == 0) return ApiErrors.BadRequest("batch.empty", "Select at least one job to replace.");
+            if (ids.Length > MaxBatchSize) return TooLarge(ids.Length);
+            // As for replace-ready: a large move must outlive a proxy timeout.
+            var result = await replacement.ReplaceReadyAsync(lifetime.ApplicationStopping, ids);
+            await hub.Clients.All.SendAsync("jobsChanged", CancellationToken.None);
+            return Results.Ok(result);
+        })
+        .WithName("BatchReplaceJobs")
+        .Produces<BulkReplacementResult>(StatusCodes.Status200OK);
 
         // Exclude several files from optimisation at once. An excluded file is never offered
         // again, so the operator's intent is recorded per file and reported per file.

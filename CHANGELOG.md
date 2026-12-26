@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Replace several verified files at once: select them in the Queue and choose **Replace**. Other selected rows are skipped. Selecting a job held for exceeding **Maximum allowed saving** approves it, and the confirmation says how many are. The Queue list now marks held jobs. No migration.
+
+- The Dashboard and the Quarantine badge no longer present already replaced files as **Awaiting review**. While a retention window deletes originals by itself, nothing is listed as waiting; with retention off they show as **Replaced, originals kept**. Counts also update at once after a replacement or approval. No migration.
+
+- A finished encode that is waiting for a check now gives up its encode slot, so the next encode starts instead of the GPU sitting idle. At most two outputs wait that way (further finished encodes keep their slot), checks run oldest first, the minimum free work-disk space still stops new encodes, and the job shows as being checked rather than transcoding. No migration.
+
+- With Adaptive per-title VMAF, a video whose samples miss the target at every quality tried is now encoded at the highest of them instead of the library quality, and checked once. If it only misses the picture target, it can be accepted right away rather than after a second encode and check. No migration.
+
+- A VMAF measurement killed by the system (exit 137) is reported as a probable memory limit, is not counted as a failure of the file, and if it happens on a sample the full encode is not run. Allow the container at least 4 GB for 4K VMAF. No migration.
+
+- Check finished video encodes faster, with the same gates. The full decode of the output now also counts its pictures; on a server with 8 or more cores the original is counted while that decode runs; and VMAF samples jump to their exact frame numbers in both files instead of decoding everything before them. A sample score that does not pass is measured again by decoding from the start, so a seek can never fail a file. No migration.
+
 - Show the right GPU load on GPUs with more than one engine of a kind. An Intel Arc with two video engines read up to twice its real load. No migration.
 
 - The replace dialog can be closed while files move, and says that a large film can take several minutes. A failure opens it again with the reason. No migration.

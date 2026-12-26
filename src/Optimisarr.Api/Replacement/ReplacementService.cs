@@ -147,13 +147,19 @@ public sealed class ReplacementService
         _coordinator = coordinator ?? new ReplacementCoordinator();
     }
 
-    public async Task<BulkReplacementResult> ReplaceReadyAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Replaces every ready job, or with <paramref name="selectedIds"/> only those of them that are
+    /// ready. Picking a job approves it, so a selection may include one held for saving too much.
+    /// </summary>
+    public async Task<BulkReplacementResult> ReplaceReadyAsync(
+        CancellationToken cancellationToken, int[]? selectedIds = null)
     {
         var ready = await _db.Jobs
             .AsNoTracking()
             .Where(job => job.Type == JobType.Normal
                 && job.Status == JobStatus.ReadyToReplace
-                && job.VerificationPassed == true)
+                && job.VerificationPassed == true
+                && (selectedIds == null || selectedIds.Contains(job.Id)))
             .OrderBy(job => job.Id)
             .Select(job => new
             {
@@ -162,7 +168,7 @@ public sealed class ReplacementService
             })
             .ToListAsync(cancellationToken);
         var jobIds = ready
-            .Where(job => AutoReplacePolicy.ExceededSavingLimit(
+            .Where(job => selectedIds != null || AutoReplacePolicy.ExceededSavingLimit(
                 job.VideoEncoder, job.SourceSizeBytes, job.OutputSizeBytes, job.MaximumSaving) is null)
             .Select(job => job.Id)
             .ToList();
