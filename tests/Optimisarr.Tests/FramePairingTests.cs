@@ -113,6 +113,32 @@ public class FramePairingTests
         Assert.Equal(expected, FramePairing.ParseProgressCount(output));
     }
 
+    [PosixTheory]
+    [InlineData(3, "", 3, true)]
+    // The GPU lost a picture the container lists: the CPU decides.
+    [InlineData(2, "", 3, false)]
+    [InlineData(3, "sys.stderr.write('decode error\\n')", 3, false)]
+    public async Task A_source_is_counted_on_the_gpu_only_when_its_packets_agree(
+        int gpuFrames, string gpuError, int expected, bool onGpu)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "optimisarr-frame-count-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var ffmpeg = Tool(root, "ffmpeg",
+                "import os,sys\nif os.environ.get('LIBVA_MESSAGING_LEVEL') != '1': sys.stderr.write('libva info: VA-API version\\n')\n" +
+                $"print('frame={gpuFrames}\\nprogress=end')\n{gpuError}");
+            var ffprobe = Tool(root, "ffprobe",
+                "import sys\nprint('3' if '-count_frames' in sys.argv else '0,0,1\\n0.04,0.04,1\\n0.08,0.08,1')");
+            var count = await new TimestampIntegrityCheck(ffprobe, ffmpeg)
+                .CountSourceDecodedFramesAsync(ffprobe, VmafAcceleration.Qsv, CancellationToken.None);
+
+            Assert.Equal(expected, count.Frames);
+            Assert.Equal(onGpu, count.OnGpu);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [PosixFact]
     public async Task A_failed_hardware_count_falls_back_to_ffprobe()
     {

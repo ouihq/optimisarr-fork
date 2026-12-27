@@ -28,6 +28,10 @@ public sealed record TimestampCheckResult(
 
     public static TimestampCheckResult NotMeasured { get; } = new(false, 0, null, null);
 }
+
+/// <summary>A source's decoded picture count, how it was reached, and the packet scan made on the way, if any.</summary>
+public sealed record SourceFrameCount(int? Frames, bool OnGpu, TimestampCheckResult? Packets);
+
 /// <summary>
 /// Reads the output's video packet timestamps with ffprobe and, via the pure
 /// <see cref="PacketTimestampParser"/>, tallies any decode timestamp that steps backward
@@ -49,7 +53,7 @@ public sealed class TimestampIntegrityCheck
     private readonly TimeSpan _hardwareCountProgressTimeout;
 
     /// <param name="ffprobeCommand">The ffprobe binary used for timestamp and CPU frame-count checks.</param>
-    /// <param name="ffmpegCommand">An ffmpeg that can decode on the server's GPU, used only to count candidate frames.</param>
+    /// <param name="ffmpegCommand">An ffmpeg that can decode on the server's GPU, used only to count frames.</param>
     public TimestampIntegrityCheck(string? ffprobeCommand = null, string? ffmpegCommand = null)
         : this(ffprobeCommand, ffmpegCommand, DefaultHardwareCountProgressTimeout)
     {
@@ -88,21 +92,42 @@ public sealed class TimestampIntegrityCheck
         RunCpuCountAsync(path, cancellationToken);
 
     /// <summary>
+    /// Counts a source's decoded pictures. A GPU count is trusted only when it equals the packets the
+    /// container lists: that scan never touches the GPU decoder, so pictures the decoder drops, in
+    /// the encode and here alike, show up as a difference and the CPU counts instead.
+    /// </summary>
+    public async Task<SourceFrameCount> CountSourceDecodedFramesAsync(
+        string path, VmafAcceleration acceleration, CancellationToken cancellationToken)
+    {
+        TimestampCheckResult? packets = null;
+        if (await CountHardwareFramesAsync(path, acceleration, cancellationToken) is { } counted)
+        {
+            packets = await CheckSourceAsync(path, cancellationToken);
+            if (packets.PacketCount == counted)
+            {
+                return new(counted, OnGpu: true, packets);
+            }
+        }
+
+        return new(await RunCpuCountAsync(path, cancellationToken), OnGpu: false, packets);
+    }
+
+    private async Task<int?> CountHardwareFramesAsync(
+        string path, VmafAcceleration acceleration, CancellationToken cancellationToken) =>
+        _ffmpeg is not null && FramePairing.HardwareCountArguments(path, acceleration) is { } hardware
+            && await RunHardwareCountAsync(_ffmpeg, hardware, cancellationToken) is > 0 and var counted
+            ? counted
+            : null;
+
+    /// <summary>
     /// Counts a candidate's decoded pictures on the GPU when given the job's hardware path and an
     /// ffmpeg to use it, and falls back to the CPU count with ffprobe otherwise or when the GPU
     /// count fails, emits stderr errors, stalls, or reports no positive frame total.
     /// </summary>
     public async Task<int?> CountCandidateDecodedFramesAsync(
-        string path, VmafAcceleration acceleration, CancellationToken cancellationToken)
-    {
-        if (_ffmpeg is not null && FramePairing.HardwareCountArguments(path, acceleration) is { } hardware
-            && await RunHardwareCountAsync(_ffmpeg, hardware, cancellationToken) is > 0 and var counted)
-        {
-            return counted;
-        }
-
-        return await RunCpuCountAsync(path, cancellationToken);
-    }
+        string path, VmafAcceleration acceleration, CancellationToken cancellationToken) =>
+        await CountHardwareFramesAsync(path, acceleration, cancellationToken)
+            ?? await RunCpuCountAsync(path, cancellationToken);
 
     private async Task<int?> RunCpuCountAsync(string path, CancellationToken cancellationToken)
     {
@@ -156,6 +181,9 @@ public sealed class TimestampIntegrityCheck
         try
         {
             using var process = CreateProcess(ffmpeg, arguments);
+            // Intel's and VA-API's driver loader prints information lines by default, and any stderr
+            // output rejects the count. Level 1 keeps its errors.
+            process.StartInfo.Environment["LIBVA_MESSAGING_LEVEL"] = "1";
             using var trace = ToolTrace.Start(process.StartInfo);
             process.Start();
             using var stalled = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

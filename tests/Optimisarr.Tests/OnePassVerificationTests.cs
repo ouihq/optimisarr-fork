@@ -49,6 +49,31 @@ public sealed class OnePassVerificationTests : IDisposable
         Assert.DoesNotContain("decodedFrames",
             JsonSerializer.Serialize(DecodeHealthResult.Ok with { DecodedFrames = 5 }), StringComparison.OrdinalIgnoreCase);
 
+    [PosixFact]
+    public async Task A_known_alignment_is_reused_instead_of_probed_again()
+    {
+        var runs = Path.Combine(_root, "runs");
+        var tool = Tool($$$$"""
+            import sys,re,json
+            open({{{{JsonSerializer.Serialize(runs)}}}},'a').write('x')
+            log=re.search(r'log_path=([^:]+)',sys.argv[sys.argv.index('-lavfi')+1]).group(1).strip("'")
+            json.dump({'frames':[{'frameNum':i,'metrics':{'vmaf':96}} for i in range(0,1000,5)],'pooled_metrics':{'vmaf':{'mean':96,'harmonic_mean':96,'min':96}}},open(log,'w'))
+            """);
+        var context = Window(100) with { DistortedStartSeconds = null, PairFramesByNumber = false, DistortedIsCutClip = true };
+        var (source, sample) = (File_("source", "x"), File_("sample", "x"));
+        var service = new QualityScoreService(tool);
+
+        var first = await service.MeasureAsync(source, sample, context, CancellationToken.None);
+        Assert.True(first.Measured, first.Error);
+        Assert.NotNull(first.DistortedShiftToken);
+        Assert.Equal(4, File.ReadAllText(runs).Length);
+
+        var second = await service.MeasureAsync(source, sample,
+            context with { DistortedShiftToken = first.DistortedShiftToken }, CancellationToken.None);
+        Assert.True(second.Measured, second.Error);
+        Assert.Equal(5, File.ReadAllText(runs).Length);
+    }
+
     [Fact]
     public void Known_picture_times_reach_the_same_frames_by_seeking()
     {

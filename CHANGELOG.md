@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Adaptive per-title VMAF searches finish sooner: the frame alignment of each sample scene is measured once and reused for the other qualities tried, instead of three extra VMAF runs per scene and quality. No migration.
+
+- When the GPU did the encode, the original's frames are now counted on it as well, which frees several CPU cores during checks. The count is used only if it equals the number of video packets in the file and the output's own count; otherwise the CPU counts the original as before. No migration.
+
 - Replace several verified files at once: select them in the Queue and choose **Replace**. Other selected rows are skipped. Selecting a job held for exceeding **Maximum allowed saving** approves it, and the confirmation says how many are. The Queue list now marks held jobs. No migration.
 
 - The Dashboard and the Quarantine badge no longer present already replaced files as **Awaiting review**. While a retention window deletes originals by itself, nothing is listed as waiting; with retention off they show as **Replaced, originals kept**. Counts also update at once after a replacement or approval. No migration.

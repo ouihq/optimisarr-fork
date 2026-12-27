@@ -2910,6 +2910,9 @@ public sealed partial class QueueDispatcher(
             scratch = await OwnedScratchWorkspace.CreateAsync(scopeFactory, claims, _workRoot, jobId, executionAttempt,
                 Path.GetDirectoryName(work.Spec.OutputPath)!, "adaptive-quality", logger, cancellationToken, IsWorkDirectoryReserved);
             var measured = new List<AdaptiveQualityProbe>();
+            // Every candidate cuts the same pictures from the same window, so the frame offset
+            // measured for the first one holds for the rest.
+            var windowShifts = new string?[windows.Count];
             while (true)
             {
                 var decision = AdaptiveQualitySearch.Decide(baseline, measured);
@@ -2944,6 +2947,7 @@ public sealed partial class QueueDispatcher(
                     decision.NextQuality!.Value,
                     measured.Count,
                     windows,
+                    windowShifts,
                     samplingDuration.Value,
                     sourceProbe,
                     policy,
@@ -2998,6 +3002,7 @@ public sealed partial class QueueDispatcher(
         int qualityValue,
         int candidateIndex,
         IReadOnlyList<VmafWindow> windows,
+        string?[] windowShifts,
         double sourceVideoDurationSeconds,
         MediaProbeResult sourceProbe,
         VerificationPolicy policy,
@@ -3111,6 +3116,7 @@ public sealed partial class QueueDispatcher(
                 // As on a worker: the candidate is a clip cut out of the source, so the reference
                 // window is cut before its cadence is normalised rather than after.
                 DistortedIsCutClip: true,
+                DistortedShiftToken: windowShifts[index],
                 ModelVersion: work.Original.VmafModel,
                 EncodedVideo: candidateDepth is { } bits && candidateProbe.Width is { } width && candidateProbe.Height is { } height
                     ? new(width, height, bits) : null);
@@ -3154,6 +3160,7 @@ public sealed partial class QueueDispatcher(
                 return null;
             }
 
+            windowShifts[index] ??= result.DistortedShiftToken;
             results.Add(result);
             await scratch.TryDeleteAsync(outputPath);
         }

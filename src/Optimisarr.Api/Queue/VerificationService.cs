@@ -162,11 +162,10 @@ public sealed class VerificationService(
         var reference = preparedReference.Snapshot;
 
         var requirePictureRetention = clip is null && reference.Kind == MediaKind.Video && reference.FrameRate is null;
-        // The source is counted on the CPU, the independent reference for picture retention. With cores
-        // to spare it runs beside the output decode; a failed decode or cancellation stops it.
+        // The source count is the reference for picture retention. With cores to spare it runs beside the output decode; a failed decode or cancellation stops it.
         using var countStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        Task<int?>? sourceCount = remoteEvidence is null && requirePictureRetention && Environment.ProcessorCount >= 8
-            ? timestamps.CountDecodedFramesAsync(reference.Path, countStop.Token)
+        Task<SourceFrameCount>? sourceCount = remoteEvidence is null && requirePictureRetention && Environment.ProcessorCount >= 8
+            ? timestamps.CountSourceDecodedFramesAsync(reference.Path, vmafAcceleration, countStop.Token)
             : null;
         try
         {
@@ -177,14 +176,22 @@ public sealed class VerificationService(
             var inspectFullFile = decodeResult.Healthy || remoteEvidence is not null;
             int? sourceDecodedFrames = remoteEvidence?.SourceDecodedFrameCount;
             int? candidateDecodedFrames = remoteEvidence?.CandidateDecodedFrameCount;
+            TimestampCheckResult? sourcePackets = null;
             if (remoteEvidence is null && requirePictureRetention && inspectFullFile)
             {
                 // Awaited before the source packet scans so two readers never share the source.
-                sourceDecodedFrames = await (sourceCount
-                    ?? timestamps.CountDecodedFramesAsync(reference.Path, cancellationToken));
+                var counted = await (sourceCount
+                    ?? timestamps.CountSourceDecodedFramesAsync(reference.Path, vmafAcceleration, cancellationToken));
+                sourceDecodedFrames = counted.Frames;
+                sourcePackets = counted.Packets;
                 // The health check already decoded every output picture; count again only if it could not say.
                 candidateDecodedFrames = decodeResult.DecodedFrames
                     ?? await timestamps.CountCandidateDecodedFramesAsync(outputPath, vmafAcceleration, cancellationToken);
+                // A file is only ever failed for lost pictures on the CPU's count.
+                if (counted.OnGpu && sourceDecodedFrames != candidateDecodedFrames)
+                {
+                    sourceDecodedFrames = await timestamps.CountDecodedFramesAsync(reference.Path, cancellationToken);
+                }
             }
             // Strict audio evidence has its own packet scan; legacy local audio keeps its existing path.
             var timestampResult = (reference.Kind == MediaKind.Audio ? remoteEvidence?.CandidateAudio : remoteEvidence?.CandidateVideo) ?? (!inspectFullFile || reference.Kind != MediaKind.Video
@@ -206,7 +213,7 @@ public sealed class VerificationService(
             // video and can report source corruption separately. Disposable clips have their own
             // deliberately bounded/reference-offset timeline, so keep their established checks.
             var originalTimestampResult = remoteEvidence?.SourceVideo ?? (inspectFullFile && reference.Kind == MediaKind.Video && clip is null
-                ? await timestamps.CheckSourceAsync(reference.Path, cancellationToken)
+                ? sourcePackets ?? await timestamps.CheckSourceAsync(reference.Path, cancellationToken)
                 : TimestampCheckResult.NotMeasured);
             var originalAudioTimestampResult = remoteEvidence?.SourceAudio ?? (inspectFullFile && reference.Kind == MediaKind.Video
                 && originalProbe.AudioTrackCount > 0

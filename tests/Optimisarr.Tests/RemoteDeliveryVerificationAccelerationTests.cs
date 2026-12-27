@@ -154,6 +154,40 @@ public sealed class RemoteDeliveryVerificationAccelerationTests(AdminTokenAuthEn
         Assert.True(job.PreferSoftwareDecode);
     }
 
+    [PosixTheory]
+    // The GPU's count stands when the packets and the output agree with it.
+    [InlineData(240, false)]
+    // The output holds fewer pictures: only the CPU's count may decide that.
+    [InlineData(239, true)]
+    public async Task A_source_counted_on_the_gpu_is_counted_again_on_the_cpu_when_the_output_differs(
+        int outputFrames, bool countedOnCpu)
+    {
+        var (_, _, source, candidate) = await SeedDeliveredJobAsync();
+        var countLog = source + ".counts";
+        var ffprobe = Tool("ffprobe",
+            "import sys\n" +
+            "args = sys.argv[1:]\n" +
+            "if '-count_frames' in args:\n" +
+            $"    open({PyStr(countLog)}, 'a').write(args[-1] + '\\n')\n" +
+            "    print('240')\n" +
+            "elif 'packet=pts_time,dts_time,duration_time' in args:\n" +
+            "    print('\\n'.join(f'{i/24},{i/24},{1/24}' for i in range(240)))\n" +
+            "else:\n" +
+            "    print('{\"streams\":[{\"codec_type\":\"video\",\"codec_name\":\"hevc\",\"width\":1280,\"height\":720,\"pix_fmt\":\"yuv420p\",\"duration\":\"10.0\"}],\"format\":{\"duration\":\"10.0\",\"format_name\":\"matroska,webm\"}}')\n");
+        var ffmpeg = Tool("ffmpeg",
+            "import sys\n" +
+            $"print('frame=' + ('240' if '-hwaccel' in sys.argv else '{outputFrames}') + '\\nprogress=end')\n");
+
+        var outcome = await BuildVerificationService(ffprobe, ffmpeg).VerifyAsync(
+            new OriginalSnapshot(source, new FileInfo(source).Length, 10, 0, 0, false, false),
+            candidate, VerificationPolicy.Default with { QualityGateEnabled = false }, CancellationToken.None,
+            vmafAcceleration: VmafAcceleration.Qsv);
+
+        var retention = Assert.Single(outcome.Report.Checks, check => check.Name == "Picture retention");
+        Assert.Equal(countedOnCpu ? CheckOutcome.Failed : CheckOutcome.Passed, retention.Outcome);
+        Assert.Equal(countedOnCpu, File.Exists(countLog));
+    }
+
     private VerificationService BuildVerificationService(string ffprobe, string ffmpeg) =>
         new(
             new MediaProbeService(ffprobe),

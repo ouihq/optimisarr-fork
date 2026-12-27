@@ -33,9 +33,10 @@ public static class FramePairing
     ];
 
     /// <summary>
-    /// What to ask ffmpeg for, to count an output's pictures on the GPU the encode already used; never a
-    /// source's, which is the independent CPU reference: a GPU decoder that dropped pictures during the
-    /// encode could drop the same ones while counting. A 30-minute 1080p
+    /// What to ask ffmpeg for, to count a file's pictures on the GPU the encode already used. For a
+    /// source the result needs independent proof, because a GPU decoder that dropped pictures during the
+    /// encode could drop the same ones while counting; see
+    /// <see cref="TimestampIntegrityCheck.CountSourceDecodedFramesAsync"/>. A 30-minute 1080p
     /// file took 57 seconds on the GPU, where four CPU threads took 2 minutes 50.
     /// Passthrough timing with demux timebase keeps ffmpeg from duplicating or dropping frames to fit a
     /// rate, so every decoded picture is counted once, as ffprobe counts them. <c>-xerror</c> aborts
