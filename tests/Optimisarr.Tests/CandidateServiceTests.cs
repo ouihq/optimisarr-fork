@@ -599,6 +599,91 @@ public sealed class CandidateServiceTests : IDisposable
     private static Candidate Single(IReadOnlyList<Candidate> results, string relativePath) =>
         results.Single(candidate => candidate.RelativePath == relativePath);
 
+    [Fact]
+    public async Task A_video_that_is_not_converted_still_loses_its_unwanted_subtitles()
+    {
+        await using (var db = new OptimisarrDbContext(_options))
+        {
+            var library = CleaningLibrary("Films");
+            var elsewhere = CleaningLibrary("Elsewhere");
+            elsewhere.MoveOnComplete = true;
+            db.Libraries.AddRange(library, elsewhere);
+            await db.SaveChangesAsync();
+
+            db.MediaFiles.AddRange(
+                With(Probed(library.Id, "dv.mkv", "h264"), "eng, bul", dolbyVision: true),
+                With(Probed(library.Id, "skipped.mkv", "hevc"), "eng, bul"),
+                With(Probed(library.Id, "ours.mkv", "av1", optimisedMarker: "x"), "eng, bul"),
+                With(Probed(library.Id, "clean.mkv", "av1", optimisedMarker: "x"), "eng"),
+                With(Probed(library.Id, "encode.mkv", "h264"), "eng, bul"),
+                With(Probed(library.Id, "small.mkv", "h264"), "eng, bul", sizeBytes: 900_000_000),
+                With(Probed(library.Id, "small-clean.mkv", "h264"), "eng", sizeBytes: 900_000_000),
+                With(Probed(library.Id, "Extras/a.mkv", "av1"), "eng, bul"),
+                With(Probed(elsewhere.Id, "elsewhere.mkv", "av1"), "eng, bul"));
+            await db.SaveChangesAsync();
+
+            // The job that made this file finished after the file was written.
+            var ours = await db.MediaFiles.SingleAsync(file => file.RelativePath == "ours.mkv");
+            db.Jobs.Add(new Job
+            {
+                MediaFileId = ours.Id, LibraryId = library.Id, Status = JobStatus.Completed, FinishedAt = ours.ModifiedAt.AddMinutes(1)
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var results = await EvaluateAsync(libraryId: null);
+
+        foreach (var name in new[] { "dv.mkv", "skipped.mkv", "ours.mkv", "small.mkv" })
+        {
+            Assert.True(Single(results, name).Eligible, name);
+            Assert.StartsWith("Remove 1 subtitle track(s) (bul)", Single(results, name).Reason);
+        }
+        Assert.Equal("h264 → av1", Single(results, "encode.mkv").Reason);
+        Assert.Contains("Already optimised", Single(results, "clean.mkv").Reason);
+        Assert.Contains("Below minimum size", Single(results, "small-clean.mkv").Reason);
+        Assert.False(Single(results, "Extras/a.mkv").Eligible);
+        Assert.False(Single(results, "elsewhere.mkv").Eligible);
+    }
+
+    [Fact]
+    public async Task A_failed_cleanup_is_not_tried_again_by_itself()
+    {
+        await using (var db = new OptimisarrDbContext(_options))
+        {
+            var library = CleaningLibrary("Films");
+            db.Libraries.Add(library);
+            await db.SaveChangesAsync();
+            var file = With(Probed(library.Id, "ours.mkv", "av1", optimisedMarker: "x"), "eng, bul");
+            db.MediaFiles.Add(file);
+            await db.SaveChangesAsync();
+            db.Jobs.Add(new Job
+            {
+                MediaFileId = file.Id, LibraryId = library.Id, Status = JobStatus.Failed, FinishedAt = file.ModifiedAt.AddMinutes(1)
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.False(Single(await EvaluateAsync(libraryId: null), "ours.mkv").Eligible);
+    }
+
+    private static Library CleaningLibrary(string name) => new()
+    {
+        Name = name, Path = "/data/" + name, RuleProfile = RuleProfile.ExperimentalAv1, HdrHandling = HdrHandling.Preserve,
+        SkipSourceCodecs = "hevc", ExcludePaths = "Extras", KeepSubtitleLanguages = "eng", MinimumSizeSavingPercent = 12, MinFileSizeBytes = 1L << 30
+    };
+
+    private static MediaFile With(MediaFile file, string subtitles, bool dolbyVision = false, long sizeBytes = 5_000_000_000)
+    {
+        file.SizeBytes = sizeBytes;
+        file.MediaKind = MediaKind.Video;
+        file.SubtitleLanguages = subtitles;
+        file.SubtitleTrackCount = subtitles.Split(',').Length;
+        file.IsDolbyVision = dolbyVision;
+        file.ModifiedAt = DateTimeOffset.Parse("2026-06-01T00:00:00Z");
+        file.HardLinkCount = 1;
+        return file;
+    }
+
     private static MediaFile Probed(
         int libraryId, string relativePath, string videoCodec, bool isHdr = false,
         string? container = "matroska,webm", string? optimisedMarker = null) => new()

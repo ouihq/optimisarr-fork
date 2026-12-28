@@ -124,7 +124,7 @@ internal static class MediaAndQueueEndpoints
 
             var candidate = (await candidates.EvaluateAsync(file.LibraryId, cancellationToken))
                 .FirstOrDefault(c => c.MediaFileId == id);
-            var saved = LibraryRuleResolution.Resolve(file.Library);
+            var saved = LibraryRuleResolution.Decide(file.Library, CandidateService.PropertiesOf(file)).Rules;
             // The same two facts the dispatcher works out before it plans a job: whether this file
             // would be upscaled, which copies its audio, and whether its audio fits in MP4.
             var superResolution = await settings.GetSuperResolutionOptionsAsync(cancellationToken);

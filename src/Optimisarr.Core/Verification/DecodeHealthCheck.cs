@@ -110,6 +110,55 @@ public sealed class DecodeHealthCheck
                 integrity.ErrorCount);
     }
 
+    /// <summary>
+    /// A checksum of every picture and audio packet, one line per stream, without decoding anything.
+    /// Two files with the same text hold the same picture and sound. Null when it could not be made.
+    /// </summary>
+    public async Task<string?> HashStreamsAsync(string path, IReadOnlyList<int>? withoutAudio, CancellationToken cancellationToken)
+    {
+        using var process = new Process();
+        process.StartInfo = new ProcessStartInfo
+        {
+            FileName = _ffmpeg,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        foreach (var argument in HashArguments(path, withoutAudio)) process.StartInfo.ArgumentList.Add(argument);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromHours(1));
+        try
+        {
+            using var trace = ToolTrace.Start(process.StartInfo);
+            process.Start();
+            var hashes = process.StandardOutput.ReadToEndAsync(limit.Token);
+            var errors = process.StandardError.ReadToEndAsync(limit.Token);
+            await process.WaitForExitAsync(limit.Token);
+            await errors;
+            trace.Completed(process.ExitCode, null);
+            return process.ExitCode == 0 && (await hashes).Contains(",v,", StringComparison.Ordinal) ? await hashes : null;
+        }
+        catch (OperationCanceledException)
+        {
+            KillQuietly(process);
+            cancellationToken.ThrowIfCancellationRequested();
+            return null;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    // -copyinkf keeps pictures before the first keyframe, so a copy that lost them does not match.
+    internal static string[] HashArguments(string path, IReadOnlyList<int>? withoutAudio) =>
+    [
+        "-nostdin", "-v", "error", .. MediaProbeService.InputRestrictions(path), "-i", path,
+        "-map", "0:V", "-map", "0:a?", .. (withoutAudio ?? []).SelectMany(index => new[] { "-map", $"-0:a:{index}" }),
+        "-c", "copy", "-copyinkf", "-f", "streamhash", "-hash", "md5", "-"
+    ];
+
     internal static string[] BuildArguments(string path) =>
     [
         "-nostdin", "-v", "error", "-nostats", "-progress", "pipe:1",

@@ -2023,7 +2023,10 @@ public sealed partial class QueueDispatcher(
         // An existing path must be checked before preparation can pass it to any probe or decoder.
         if (File.Exists(media.Path) && !LibraryPathSafety.IsSafeFile(media.Path, library?.Path))
             throw new JobNoLongerEligibleException(LibraryPathSafety.Refusal);
-        var rules = LibraryRuleResolution.Resolve(library);
+        // A preview or comparison always shows the library's encode.
+        var rules = job.Type == JobType.Normal
+            ? LibraryRuleResolution.Decide(library, CandidateService.PropertiesOf(media)).Rules
+            : LibraryRuleResolution.Resolve(library);
         var settings = scope.ServiceProvider.GetRequiredService<SettingsStore>();
         var queueSettings = await settings.GetQueueSettingsAsync(cancellationToken);
 
@@ -4095,7 +4098,8 @@ public sealed partial class QueueDispatcher(
             job.Progress = 0;
             job.UpdatedAt = DateTimeOffset.UtcNow;
         }, cancellationToken);
-        await EnterCheckLaneAsync(jobId, cancellationToken);
+        // A plain copy is checked in seconds of CPU time, so it does not wait behind full film checks.
+        if (!work.Original.CopiesStreams) await EnterCheckLaneAsync(jobId, cancellationToken);
         await NotifyAsync();
 
         await using var sourceGuard = work.IsDisposable && work.WorkerSample is null ? null : FileContentIdentity.OpenAttemptGuard(work.Original.Path, "The source is unavailable for verification.");

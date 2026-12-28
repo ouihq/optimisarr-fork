@@ -160,4 +160,6 @@ public sealed record VerificationInput(
     // configuration record each file carries. A copied video stream must keep the source's record.
     bool OriginalIsDolbyVision = false,
     DolbyVisionConfiguration? OriginalDolbyVision = null,
-    DolbyVisionConfiguration? OutputDolbyVision = null);
+    DolbyVisionConfiguration? OutputDolbyVision = null,
+    // A plain copy whose picture and audio packets all equal the source's, so nothing was decoded.
+    bool StreamsCopiedExactly = false);

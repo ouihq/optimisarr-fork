@@ -1496,7 +1496,9 @@ internal static class WorkerLeaseEndpoints
 
         var rules = job.Type == JobType.Calibration && job.RequestedRuleProfile is { } profile
             ? LibraryRuleResolution.ResolveVideoPreset(library!, profile)
-            : LibraryRuleResolution.Resolve(library);
+            : job.Type == JobType.Normal
+                ? LibraryRuleResolution.Decide(library, CandidateService.PropertiesOf(media)).Rules
+                : LibraryRuleResolution.Resolve(library);
         if (media.MediaKind == MediaKind.Image)
             return library?.AdaptiveImageQuality == true && capabilities.ProtocolVersion >= WorkerProtocol.PerceptualQualityVersion
                 && capabilities.Perceptual?.ImageMetadataSupported == true && capabilities.Perceptual.ImageMetricRevision == ImagePerceptualResultParser.Revision

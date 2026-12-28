@@ -1070,6 +1070,11 @@ unrecognised entry, the whole rule becomes a no-op rather than silently becoming
 broader. Every governed job freshly probes the source before FFmpeg; if that proof
 fails, no stream-removal command is run.
 
+A library that re-encodes also applies its subtitle rules to videos it will not convert, for
+example Dolby Vision, a codec it skips, or a file already in the target codec, including
+Optimisarr's own output. Only the tracks change: video and audio are copied. Excluded paths and
+hardlinked files stay untouched, and so does everything in a library that saves to another folder.
+
 **Track cleanup** is a preset for libraries that should only lose unwanted tracks:
 it never re-encodes and never changes the container type (an `.mkv` stays `.mkv`, an
 `.mp4` stays `.mp4`). A file is eligible only when it has audio or subtitle tracks

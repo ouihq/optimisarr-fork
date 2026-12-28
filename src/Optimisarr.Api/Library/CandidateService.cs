@@ -75,14 +75,12 @@ public sealed class CandidateService(OptimisarrDbContext db)
         {
             var library = file.LibraryId is { } id && librariesById.TryGetValue(id, out var match) ? match : null;
             var profile = LibraryRuleResolution.ProfileOf(library);
-            var rules = LibraryRuleResolution.Resolve(library);
-
             var (media, codec) = Describe(file);
 
             // The rule decision says whether the file is worth optimising; the history
             // overlay then stops a file we've already optimised (or that failed) for its
             // current version being offered again.
-            var decision = CandidateEvaluator.Evaluate(media, rules);
+            var (rules, decision) = LibraryRuleResolution.Decide(library, media);
 
             // An unmarked original whose optimised sibling is already on disk is skipped before any
             // transcode; only the original (no marker) is held back, never the marked copy itself.
@@ -90,9 +88,13 @@ public sealed class CandidateService(OptimisarrDbContext db)
                 && optimisedStems.Contains((file.LibraryId, StemOf(file.RelativePath)));
             decision = OptimisedSiblingEvaluator.Apply(decision, hasOptimisedSibling);
 
+            var past = history.GetValueOrDefault(file.Id, OptimisationHistory.None);
+            // The job that produced this file is no reason to leave its unwanted tracks in.
+            if (rules.Profile == RuleProfile.TrackCleanup && profile != RuleProfile.TrackCleanup && !string.IsNullOrEmpty(file.OptimisedMarker))
+                past = past with { LastCompletedAt = null };
             decision = OptimisationHistoryEvaluator.Apply(
                 decision,
-                history.GetValueOrDefault(file.Id, OptimisationHistory.None),
+                past,
                 file.ModifiedAt,
                 rules);
 
@@ -151,10 +153,8 @@ public sealed class CandidateService(OptimisarrDbContext db)
         var library = file.LibraryId is { } id
             ? await db.Libraries.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id, cancellationToken)
             : null;
-        var rules = LibraryRuleResolution.Resolve(library);
-
         var (media, _) = Describe(file);
-        var decision = CandidateEvaluator.Evaluate(media, rules);
+        var (_, decision) = LibraryRuleResolution.Decide(library, media);
 
         var hasOptimisedSibling = string.IsNullOrEmpty(file.OptimisedMarker)
             && await HasOptimisedSiblingAsync(file, cancellationToken);

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Behaviour change:** a video that a re-encoding library does not convert, such as Dolby Vision, a skipped codec, or a file already in the target codec (including Optimisarr's own output), now still follows **Keep subtitle languages** and **Save subtitles as files**. The video and audio are copied unchanged, as in Track cleanup. Libraries that save to another folder are left out. No migration.
+
+- Checking a video that was only copied (Track cleanup and remuxes with copied audio) is much faster: checksums of the picture and audio packets are compared with the original instead of decoding both files, and the job does not wait for a check slot. If they differ, both files are decoded as before. No migration.
+
 - Adaptive per-title VMAF searches finish sooner: the frame alignment of each sample scene is measured once and reused for the other qualities tried, instead of three extra VMAF runs per scene and quality. No migration.
 
 - When the GPU did the encode, the original's frames are now counted on it as well, which frees several CPU cores during checks. The count is used only if it equals the number of video packets in the file and the output's own count; otherwise the CPU counts the original as before. No migration.

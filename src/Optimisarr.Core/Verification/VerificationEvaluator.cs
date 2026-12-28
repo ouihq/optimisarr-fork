@@ -111,7 +111,9 @@ public static class VerificationEvaluator
             checks.Add(VideoStreamPresent(input));
             if (input.RequireVideoFrameRetention && input.ExpectedFrameRate is null)
             {
-                checks.Add(input.OriginalDecodedFrameCount is > 0 && input.OutputDecodedFrameCount is > 0
+                checks.Add(input.StreamsCopiedExactly
+                    ? Pass("Picture retention", "Every picture is an exact copy of the original's.")
+                    : input.OriginalDecodedFrameCount is > 0 && input.OutputDecodedFrameCount is > 0
                     ? input.OriginalDecodedFrameCount == input.OutputDecodedFrameCount
                         ? Pass("Picture retention", $"Source and output each have {input.OriginalDecodedFrameCount} decoded pictures. Counts match.")
                         : Fail("Picture retention", $"Original has {input.OriginalDecodedFrameCount} decoded pictures; output has {input.OutputDecodedFrameCount}. Pictures were lost or added.")
@@ -791,7 +793,9 @@ public static class VerificationEvaluator
     }
 
     private static VerificationCheck DecodeHealth(VerificationInput input) =>
-        input.DecodeSucceeded
+        input.StreamsCopiedExactly
+            ? Pass("Decode health", "Picture and sound are identical to the original's, so they were not decoded.")
+            : input.DecodeSucceeded
             ? Pass("Decode health", "Output decoded fully with no FFmpeg errors.")
             : Fail("Decode health", $"FFmpeg reported {input.DecodeErrorCount} decode error(s): {Describe(input.DecodeError)}");
 

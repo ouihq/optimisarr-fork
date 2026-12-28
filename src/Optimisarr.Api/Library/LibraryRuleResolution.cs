@@ -26,6 +26,29 @@ internal static class LibraryRuleResolution
     }
 
     /// <summary>
+    /// The rules for one file, and their verdict. A video that a re-encoding library will not convert
+    /// still follows its subtitle rules: it gets the Track cleanup rules when those would remove a
+    /// track. That includes Optimisarr's own output, whose marker only stops another encode, and codecs
+    /// the library skips, because the video is copied. A library that saves elsewhere is left out: its
+    /// originals never change, so they would be copied again on every pass.
+    /// </summary>
+    public static (RuleSettings Rules, CandidateDecision Decision) Decide(Data.Library? library, MediaProperties media)
+    {
+        var rules = Resolve(library);
+        var decision = CandidateEvaluator.Evaluate(media, rules);
+        if (decision.IsEligible || library is null or { MoveOnComplete: true }
+            || rules.TargetVideoCodec is null || media.Kind != MediaKind.Video
+            || rules.KeepSubtitleLanguages.Count == 0 && !rules.RemoveSavedSubtitles)
+        {
+            return (rules, decision);
+        }
+
+        var cleanup = RuleResolver.Resolve(RuleProfile.TrackCleanup, ToOverrides(library)) with { SkipSourceCodecs = [] };
+        var cleanupDecision = CandidateEvaluator.Evaluate(media with { OptimisedMarker = null }, cleanup);
+        return cleanupDecision.IsEligible ? (cleanup, cleanupDecision) : (rules, decision);
+    }
+
+    /// <summary>
     /// Resolves one of the four video preset-slider stops while retaining unrelated library
     /// overrides. Every field owned by the named video preset is deliberately cleared so a
     /// persisted Scott's/custom bundle cannot leak into a different anonymous calibration encode.

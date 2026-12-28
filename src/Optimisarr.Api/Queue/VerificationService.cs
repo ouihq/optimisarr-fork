@@ -70,7 +70,11 @@ public sealed record OriginalSnapshot(
     bool IsDolbyVision = false,
     // The source's own tags and cover art were copied into the output on this server after the encode
     // (#598), so verification reads both files' tags as boxes, and probes a worker's output itself.
-    bool SourceMp4TagsCopied = false);
+    bool SourceMp4TagsCopied = false)
+{
+    /// <summary>Picture and sound are copied as they are, so the output's packets must equal the source's.</summary>
+    public bool CopiesStreams => Kind == MediaKind.Video && !VideoReencoded && !AudioReencoded && !AudioDownmixed && !AudioFiltered;
+}
 
 /// <summary>A completed verification: the report plus the measured output size.</summary>
 public sealed record VerificationOutcome(
@@ -126,6 +130,15 @@ public sealed class VerificationService(
     KeptAudioComparisonService? keptAudio = null,
     MusicTagService? musicTags = null)
 {
+    // The output is on the work disk and the source in the library, so both are read at once.
+    private async Task<bool> SameStreamsAsync(OriginalSnapshot source, string outputPath, CancellationToken cancellationToken)
+    {
+        var hashes = await Task.WhenAll(
+            decode.HashStreamsAsync(source.Path, source.RemovedAudioStreamIndexes, cancellationToken),
+            decode.HashStreamsAsync(outputPath, null, cancellationToken));
+        return hashes[0] is not null && hashes[0] == hashes[1];
+    }
+
     public async Task<VerificationOutcome> VerifyAsync(
         OriginalSnapshot original,
         string outputPath,
@@ -164,12 +177,15 @@ public sealed class VerificationService(
         var requirePictureRetention = clip is null && reference.Kind == MediaKind.Video && reference.FrameRate is null;
         // The source count is the reference for picture retention. With cores to spare it runs beside the output decode; a failed decode or cancellation stops it.
         using var countStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        Task<SourceFrameCount>? sourceCount = remoteEvidence is null && requirePictureRetention && Environment.ProcessorCount >= 8
+        // A plain copy needs no decoding when its packets equal the source's. If they do not, it is decoded like any other output.
+        var copiedExactly = remoteEvidence is null && clip is null && reference.CopiesStreams
+            && await SameStreamsAsync(reference, outputPath, cancellationToken);
+        Task<SourceFrameCount>? sourceCount = remoteEvidence is null && !copiedExactly && requirePictureRetention && Environment.ProcessorCount >= 8
             ? timestamps.CountSourceDecodedFramesAsync(reference.Path, vmafAcceleration, countStop.Token)
             : null;
         try
         {
-            var decodeResult = remoteEvidence?.Decode ?? await decode.CheckAsync(outputPath, cancellationToken);
+            var decodeResult = remoteEvidence?.Decode ?? (copiedExactly ? DecodeHealthResult.Ok : null) ?? await decode.CheckAsync(outputPath, cancellationToken);
             // Once a local candidate has failed full decode, no further full-file scans can make
             // it replaceable. Keep already-supplied sidecar evidence for diagnosis, but do not
             // read both large files repeatedly after an AV1 parser error on the server.
@@ -177,7 +193,7 @@ public sealed class VerificationService(
             int? sourceDecodedFrames = remoteEvidence?.SourceDecodedFrameCount;
             int? candidateDecodedFrames = remoteEvidence?.CandidateDecodedFrameCount;
             TimestampCheckResult? sourcePackets = null;
-            if (remoteEvidence is null && requirePictureRetention && inspectFullFile)
+            if (remoteEvidence is null && !copiedExactly && requirePictureRetention && inspectFullFile)
             {
                 // Awaited before the source packet scans so two readers never share the source.
                 var counted = await (sourceCount
@@ -579,6 +595,7 @@ public sealed class VerificationService(
                         reference.RemovedAudioStreamIndexes)
                     : null,
                 RequireVideoFrameRetention: requirePictureRetention,
+                StreamsCopiedExactly: copiedExactly,
                 OriginalDecodedFrameCount: sourceDecodedFrames,
                 OutputDecodedFrameCount: candidateDecodedFrames,
                 ExpectedAudioCodec: reference.ExpectedAudioCodec,
