@@ -2693,6 +2693,7 @@ public sealed partial class QueueDispatcher(
         var verificationPolicy = ResolveVerificationPolicy(
             queueSettings.VerificationPolicy,
             library);
+        if (!isDisposable) verificationPolicy = SizePolicyFor(rules.Profile, verificationPolicy);
         var vmafQualityGateEnabled = verificationPolicy.QualityGateEnabled;
         var needsHardwareToneMapConfirmation = queueSettings.HdrToneMapMode == HdrToneMapMode.Hardware
             && hardwareDecode
@@ -3435,6 +3436,10 @@ public sealed partial class QueueDispatcher(
             UsedHardwareDecode = !primary.SequenceEqual(software)
         };
     }
+
+    // Track cleanup is about the tracks, not the size: rewriting the container can add more than small subtitles took.
+    internal static VerificationPolicy SizePolicyFor(RuleProfile profile, VerificationPolicy policy) =>
+        profile == RuleProfile.TrackCleanup ? policy with { RequireSizeReduction = false } : policy;
 
     internal static bool TrackCleanupHasNoRemovalWork(
         RuleProfile profile,

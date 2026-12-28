@@ -1,6 +1,7 @@
 using Optimisarr.Core.Verification;
 using Optimisarr.Api.Queue;
 using Optimisarr.Core.Domain;
+using Optimisarr.Core.Rules;
 
 namespace Optimisarr.Tests;
 
@@ -24,6 +25,13 @@ public sealed class CopiedStreamsVerificationTests
         var arguments = string.Join(' ', DecodeHealthCheck.HashArguments("film.mkv", [1, 3]));
 
         Assert.Contains("-map 0:V -map 0:a? -map -0:a:1 -map -0:a:3 -c copy -copyinkf -f streamhash", arguments);
+    }
+
+    [Fact]
+    public void Track_cleanup_may_end_slightly_larger_but_a_conversion_may_not()
+    {
+        Assert.False(QueueDispatcher.SizePolicyFor(RuleProfile.TrackCleanup, VerificationPolicy.Default).RequireSizeReduction);
+        Assert.True(QueueDispatcher.SizePolicyFor(RuleProfile.ExperimentalAv1, VerificationPolicy.Default).RequireSizeReduction);
     }
 
     [Fact]
