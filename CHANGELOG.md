@@ -8,6 +8,8 @@
 
 - Track cleanup no longer fails when the finished file is slightly larger than the original, which happens when the removed subtitles are smaller than the difference in container overhead. No migration.
 
+- When a library folder is missing, empty or unreadable, for example because a network share dropped, its queued jobs now wait and continue by themselves once it is back, instead of all failing. A finished output waiting to replace its original is kept too. The queue status names the folder. No migration.
+
 - Adaptive per-title VMAF searches finish sooner: the frame alignment of each sample scene is measured once and reused for the other qualities tried, instead of three extra VMAF runs per scene and quality. No migration.
 
 - When the GPU did the encode, the original's frames are now counted on it as well, which frees several CPU cores during checks. The count is used only if it equals the number of video packets in the file and the output's own count; otherwise the CPU counts the original as before. No migration.

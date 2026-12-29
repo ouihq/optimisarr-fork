@@ -96,6 +96,38 @@ public sealed class MissingSourceDispatchTests(AdminTokenAuthEndpointTests.Token
         Assert.False(await read.Exclusions.AnyAsync(exclusion => exclusion.Path == source));
     }
 
+    [Fact]
+    public async Task Queued_jobs_wait_while_their_library_folder_is_gone()
+    {
+        var (jobId, _, library, _) = await StartAJobAsync();
+        using (var scope = api.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<OptimisarrDbContext>().Jobs.Where(job => job.Id == jobId)
+                .ExecuteUpdateAsync(set => set.SetProperty(job => job.Status, JobStatus.Queued));
+        }
+        Directory.Delete(library, recursive: true);
+
+        using var dispatcher = ActivatorUtilities.CreateInstance<QueueDispatcher>(api.Services);
+        await dispatcher.DispatchAsync(CancellationToken.None);
+
+        var job = await ReadJobAsync(jobId);
+        Assert.Equal(JobStatus.Queued, job.Status);
+        Assert.Null(job.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task A_library_is_reachable_only_while_its_folder_lists_something()
+    {
+        var folder = Path.Combine(api.LibraryDirectory, Guid.NewGuid().ToString("N"));
+        using var dispatcher = ActivatorUtilities.CreateInstance<QueueDispatcher>(api.Services);
+
+        Assert.False(await dispatcher.IsLibraryReachableAsync(1, folder, CancellationToken.None));
+        Directory.CreateDirectory(folder);
+        Assert.False(await dispatcher.IsLibraryReachableAsync(2, folder, CancellationToken.None));
+        await File.WriteAllBytesAsync(Path.Combine(folder, "a.mkv"), [1]);
+        Assert.True(await dispatcher.IsLibraryReachableAsync(3, folder, CancellationToken.None));
+    }
+
     private async Task RunAsync(int jobId, int attempt)
     {
         using var dispatcher = ActivatorUtilities.CreateInstance<QueueDispatcher>(api.Services);

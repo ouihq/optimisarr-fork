@@ -432,7 +432,46 @@ public sealed partial class QueueDispatcher(
         }
     }
 
-    private async Task DispatchAsync(CancellationToken stoppingToken)
+    // Libraries whose folder could not be listed, and when to look again. Their jobs stay queued.
+    private readonly ConcurrentDictionary<int, (string Path, DateTimeOffset Until)> _unreachableLibraries = new();
+    private static readonly TimeSpan UnreachableLibraryRetry = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Whether a library's folder can be listed right now. A hung network share can block for minutes, so
+    /// no answer within ten seconds counts as unreachable. After a failure the folder is left alone for a while.
+    /// </summary>
+    internal async Task<bool> IsLibraryReachableAsync(int libraryId, string path, CancellationToken cancellationToken)
+    {
+        var held = _unreachableLibraries.TryGetValue(libraryId, out var hold);
+        if (held && hold.Until > DateTimeOffset.UtcNow) return false;
+
+        LibraryRootState state;
+        try
+        {
+            state = await Task.Run(() => MissingSource.InspectLibraryRoot(path), CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            state = LibraryRootState.Unreadable;
+        }
+
+        if (state == LibraryRootState.Listed)
+        {
+            if (_unreachableLibraries.TryRemove(libraryId, out _))
+                logger.LogInformation("Library folder {Path} is back; its queued jobs continue.", path);
+            return true;
+        }
+
+        _unreachableLibraries[libraryId] = (path, DateTimeOffset.UtcNow + UnreachableLibraryRetry);
+        if (!held) logger.LogWarning("{Reason}", UnreachableReason(path));
+        return false;
+    }
+
+    private static string UnreachableReason(string path) =>
+        $"The library folder {path} is missing, empty or cannot be read. Its jobs wait in the queue until its drive or network share is back.";
+
+    internal async Task DispatchAsync(CancellationToken stoppingToken)
     {
         if (Volatile.Read(ref _draining) != 0)
         {
@@ -447,6 +486,7 @@ public sealed partial class QueueDispatcher(
         HashSet<int> adaptiveLibraryIds = [];
         List<(int Id, WorkloadLane Lane)> delivered;
         Dictionary<int, (TimeOnly Start, TimeOnly End)> autoWindows;
+        Dictionary<int, string> libraryPaths;
         var remoteWorkersOn = false;
         var aWorkerCouldTakeWork = false;
         await using (var scope = scopeFactory.CreateAsyncScope())
@@ -470,6 +510,8 @@ public sealed partial class QueueDispatcher(
                 .AsNoTracking()
                 .Select(library => new { library.Id, library.WorkPlacement, library.SuperResolutionEnabled, library.DeinterlaceVideo, library.NoiseReduction, library.AudioTargetCodec })
                 .ToDictionaryAsync(library => library.Id, library => (library.WorkPlacement, library.SuperResolutionEnabled, library.DeinterlaceVideo, library.NoiseReduction, library.AudioTargetCodec), stoppingToken);
+            libraryPaths = await db.Libraries.AsNoTracking()
+                .ToDictionaryAsync(library => library.Id, library => library.Path, stoppingToken);
             // Libraries whose jobs a worker cannot be offered until this machine has chosen a
             // per-title quality for them.
             var adaptiveLibraries = await db.Libraries
@@ -608,9 +650,24 @@ public sealed partial class QueueDispatcher(
             _ => aWorkerCouldTakeWork,
             nowUtc);
 
-        var toStart = JobScheduler.SelectJobsByWorkload(runnable, running, limits,
-            mediaServicesActive: activity.Active, lastStartedLibraryId: _lastStartedLibraryId,
-            lastStartedVideoClass: _lastStartedVideoClass);
+        // Only a library about to start work is looked at, so a busy or empty queue touches no disk.
+        // One that cannot be reached is left out and the rest is chosen again.
+        IReadOnlyList<ScheduledJob> toStart;
+        while (true)
+        {
+            toStart = JobScheduler.SelectJobsByWorkload(runnable, running, limits,
+                mediaServicesActive: activity.Active, lastStartedLibraryId: _lastStartedLibraryId,
+                lastStartedVideoClass: _lastStartedVideoClass);
+            var chosen = toStart.Select(start => start.Id).ToHashSet();
+            var unreachable = new HashSet<int>();
+            foreach (var libraryId in runnable.Where(job => chosen.Contains(job.Id)).Select(job => job.LibraryId).OfType<int>().Distinct())
+            {
+                if (libraryPaths.TryGetValue(libraryId, out var path)
+                    && !await IsLibraryReachableAsync(libraryId, path, stoppingToken)) unreachable.Add(libraryId);
+            }
+            if (unreachable.Count == 0) break;
+            runnable = runnable.Where(job => job.LibraryId is not { } id || !unreachable.Contains(id)).ToList();
+        }
 
         // Say why nothing started, when something plainly could have.
         //
@@ -4604,8 +4661,10 @@ public sealed partial class QueueDispatcher(
 
         // When dispatch is otherwise ready but nothing runs, explain whether the backlog is just
         // waiting for closed per-library windows (the common "why isn't it running?" surprise).
-        var waitingReason = decision.CanStart && _running.Count == 0
-            ? await DescribeWindowWaitAsync(cancellationToken)
+        var unreachable = _unreachableLibraries.Values.FirstOrDefault(hold => hold.Until > DateTimeOffset.UtcNow).Path;
+        var waitingReason = !decision.CanStart ? null
+            : unreachable is not null ? UnreachableReason(unreachable)
+            : _running.Count == 0 ? await DescribeWindowWaitAsync(cancellationToken)
             : null;
 
         var lanes = await GetWorkloadLanesAsync(settings, limits, running, decision,

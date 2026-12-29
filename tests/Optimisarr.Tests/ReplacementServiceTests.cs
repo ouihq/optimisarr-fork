@@ -1514,6 +1514,21 @@ public sealed class ReplacementServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_finished_output_is_kept_for_later_when_the_library_folder_is_gone()
+    {
+        var (originalPath, outputPath) = WriteFiles("Movie.avi", "Movie.mkv", "ORIGINAL", "NEW");
+        var jobId = await SeedReadyJobAsync(originalPath, outputPath, verificationPassed: true);
+        await AttachLibraryAsync(jobId, MediaType.Film, autoReplace: false);
+        Directory.Delete(_dataDir, recursive: true);
+
+        var result = await ReplaceAsync(jobId);
+
+        Assert.Equal(ReplacementResultKind.Deferred, result.Kind);
+        Assert.False(result.Permanent);
+        Assert.Equal("NEW", File.ReadAllText(outputPath));
+    }
+
+    [Fact]
     public async Task Replace_fails_permanently_when_the_original_has_vanished()
     {
         // The original was deleted or moved out from under the job (e.g. a Sonarr/Radarr upgrade

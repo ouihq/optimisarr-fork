@@ -514,6 +514,10 @@ public sealed class ReplacementService
 
         if (!File.Exists(media.Path))
         {
+            // A dropped share says nothing about the file: keep the finished output and try again later.
+            if (media.Library is { } library
+                && MissingSource.Inspect(media.Path, library.Path) is (MissingSourceVerdict.LibraryUnavailable, var folder))
+                return ReplacementActionResult.Deferred(MissingSource.LibraryUnavailableMessage(folder));
             return ReplacementActionResult.Failed(
                 $"The original file no longer exists: {media.Path}", permanent: true);
         }
